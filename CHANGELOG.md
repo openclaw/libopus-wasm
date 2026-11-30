@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Select the GitHub Pages artifact from the current workflow attempt when retrying a documentation deployment.
+
 - Keep `encoder.application` in sync with successful raw application changes.
 
 - Empty PCM and packet batches now reject calls on a freed codec handle, matching single-frame operations.
