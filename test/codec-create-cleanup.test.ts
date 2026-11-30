@@ -37,9 +37,9 @@ vi.mock("../src/generated/libopus.generated.mjs", async () => {
         }
         return malloc(bytes);
       };
-      const createEncoder = module._oc_create_encoder.bind(module);
-      const destroyEncoder = module._oc_destroy_encoder.bind(module);
-      module._oc_create_encoder = (rate, channels, application, errorPtr) => {
+      const createEncoder = module._opus_encoder_create.bind(module);
+      const destroyEncoder = module._opus_encoder_destroy.bind(module);
+      module._opus_encoder_create = (rate, channels, application, errorPtr) => {
         lifecycle.createCalls += 1;
         if (lifecycle.failNext === "encoder") {
           lifecycle.failNext = "";
@@ -50,7 +50,7 @@ vi.mock("../src/generated/libopus.generated.mjs", async () => {
         if (ptr) lifecycle.encoders.add(ptr);
         return ptr;
       };
-      module._oc_destroy_encoder = (ptr) => {
+      module._opus_encoder_destroy = (ptr) => {
         lifecycle.encoderDestroyCalls += 1;
         lifecycle.encoders.delete(ptr);
         destroyEncoder(ptr);
@@ -63,9 +63,9 @@ vi.mock("../src/generated/libopus.generated.mjs", async () => {
         }
         return encoderCtl(ptr, request, value);
       };
-      const createDecoder = module._oc_create_decoder.bind(module);
-      const destroyDecoder = module._oc_destroy_decoder.bind(module);
-      module._oc_create_decoder = (rate, channels, errorPtr) => {
+      const createDecoder = module._opus_decoder_create.bind(module);
+      const destroyDecoder = module._opus_decoder_destroy.bind(module);
+      module._opus_decoder_create = (rate, channels, errorPtr) => {
         lifecycle.createCalls += 1;
         if (lifecycle.failNext === "decoder") {
           lifecycle.failNext = "";
@@ -76,7 +76,7 @@ vi.mock("../src/generated/libopus.generated.mjs", async () => {
         if (ptr) lifecycle.decoders.add(ptr);
         return ptr;
       };
-      module._oc_destroy_decoder = (ptr) => {
+      module._opus_decoder_destroy = (ptr) => {
         lifecycle.decoders.delete(ptr);
         destroyDecoder(ptr);
       };
@@ -89,10 +89,10 @@ vi.mock("../src/generated/libopus.generated.mjs", async () => {
           }
           return native(...args);
         };
-      module._oc_encode = rejectNext("encode", module._oc_encode.bind(module));
-      module._oc_encode_float = rejectNext("encodeFloat", module._oc_encode_float.bind(module));
-      module._oc_decode = rejectNext("decode", module._oc_decode.bind(module));
-      module._oc_decode_float = rejectNext("decodeFloat", module._oc_decode_float.bind(module));
+      module._opus_encode = rejectNext("encode", module._opus_encode.bind(module));
+      module._opus_encode_float = rejectNext("encodeFloat", module._opus_encode_float.bind(module));
+      module._opus_decode = rejectNext("decode", module._opus_decode.bind(module));
+      module._opus_decode_float = rejectNext("decodeFloat", module._opus_decode_float.bind(module));
       lifecycle.cleanup = () => {
         for (const ptr of lifecycle.encoders) destroyEncoder(ptr);
         for (const ptr of lifecycle.decoders) destroyDecoder(ptr);

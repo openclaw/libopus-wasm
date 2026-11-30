@@ -1,35 +1,7 @@
 #include <opus.h>
 
-OpusEncoder *oc_create_encoder(int sample_rate, int channels, int application, int *error) {
-  return opus_encoder_create(sample_rate, channels, application, error);
-}
-
-void oc_destroy_encoder(OpusEncoder *encoder) {
-  opus_encoder_destroy(encoder);
-}
-
 int oc_reset_encoder(OpusEncoder *encoder) {
   return opus_encoder_ctl(encoder, OPUS_RESET_STATE);
-}
-
-int oc_encode(
-  OpusEncoder *encoder,
-  const opus_int16 *pcm,
-  int frame_size,
-  unsigned char *data,
-  opus_int32 max_data_bytes
-) {
-  return opus_encode(encoder, pcm, frame_size, data, max_data_bytes);
-}
-
-int oc_encode_float(
-  OpusEncoder *encoder,
-  const float *pcm,
-  int frame_size,
-  unsigned char *data,
-  opus_int32 max_data_bytes
-) {
-  return opus_encode_float(encoder, pcm, frame_size, data, max_data_bytes);
 }
 
 int oc_encoder_ctl(OpusEncoder *encoder, int request, int value) {
@@ -98,54 +70,8 @@ int oc_encoder_ctl_get_in_dtx(OpusEncoder *encoder) {
   return in_dtx;
 }
 
-OpusDecoder *oc_create_decoder(int sample_rate, int channels, int *error) {
-  return opus_decoder_create(sample_rate, channels, error);
-}
-
-void oc_destroy_decoder(OpusDecoder *decoder) {
-  opus_decoder_destroy(decoder);
-}
-
 int oc_reset_decoder(OpusDecoder *decoder) {
   return opus_decoder_ctl(decoder, OPUS_RESET_STATE);
-}
-
-int oc_decode(
-  OpusDecoder *decoder,
-  const unsigned char *data,
-  opus_int32 len,
-  opus_int16 *pcm,
-  int frame_size,
-  int decode_fec
-) {
-  return opus_decode(decoder, data, len, pcm, frame_size, decode_fec);
-}
-
-int oc_decode_float(
-  OpusDecoder *decoder,
-  const unsigned char *data,
-  opus_int32 len,
-  float *pcm,
-  int frame_size,
-  int decode_fec
-) {
-  return opus_decode_float(decoder, data, len, pcm, frame_size, decode_fec);
-}
-
-int oc_packet_get_bandwidth(const unsigned char *data) {
-  return opus_packet_get_bandwidth(data);
-}
-
-int oc_packet_get_nb_channels(const unsigned char *data) {
-  return opus_packet_get_nb_channels(data);
-}
-
-int oc_packet_get_nb_samples(const unsigned char *data, opus_int32 len, opus_int32 sample_rate) {
-  return opus_packet_get_nb_samples(data, len, sample_rate);
-}
-
-int oc_packet_get_samples_per_frame(const unsigned char *data, opus_int32 sample_rate) {
-  return opus_packet_get_samples_per_frame(data, sample_rate);
 }
 
 int oc_packet_parse(const unsigned char *data, opus_int32 len) {
@@ -182,12 +108,4 @@ int oc_decoder_ctl(OpusDecoder *decoder, int request, int value) {
     default:
       return OPUS_UNIMPLEMENTED;
   }
-}
-
-const char *oc_strerror(int code) {
-  return opus_strerror(code);
-}
-
-const char *oc_get_version_string(void) {
-  return opus_get_version_string();
 }
