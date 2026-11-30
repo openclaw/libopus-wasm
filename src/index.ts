@@ -163,28 +163,6 @@ const ENCODE_FRAME_DURATIONS_MS = [2.5, 5, 10, 20, 40, 60] as const;
 const VALID_SAMPLE_RATES: readonly SampleRate[] = [8000, 12000, 16000, 24000, 48000];
 
 type LibopusModule = Awaited<ReturnType<typeof createLibopusModule>>;
-type NormalizedEncoderOptions = {
-  application: Application;
-  bitrate: number;
-  channels: ChannelCount;
-  complexity: number;
-  dtx: boolean;
-  fec: boolean;
-  frameSize: number;
-  maxBandwidth: Bandwidth | undefined;
-  packetLossPercent: number;
-  sampleRate: SampleRate;
-  signal: Signal;
-  vbr: boolean | undefined;
-  vbrConstraint: boolean | undefined;
-};
-
-type NormalizedDecoderOptions = {
-  channels: ChannelCount;
-  maxFrameSize: number;
-  sampleRate: SampleRate;
-};
-
 let modulePromise: Promise<LibopusModule> | undefined;
 
 export async function loadLibopus(): Promise<{
@@ -277,7 +255,7 @@ class WasmOpusEncoder implements OpusEncoderHandle {
   #pcm: WasmBuffer;
   #ptr: number;
 
-  constructor(module: LibopusModule, options: NormalizedEncoderOptions) {
+  constructor(module: LibopusModule, options: ReturnType<typeof normalizeEncoderOptions>) {
     this.#module = module;
     this.#packet = new WasmBuffer(module);
     this.#pcm = new WasmBuffer(module);
@@ -285,23 +263,9 @@ class WasmOpusEncoder implements OpusEncoderHandle {
     this.channels = options.channels;
     this.frameSize = options.frameSize;
     this.sampleRate = options.sampleRate;
-    const errorPtr = checkedMalloc(module, 4);
-    try {
-      const ptr = module._opus_encoder_create(
-        options.sampleRate,
-        options.channels,
-        options.application,
-        errorPtr,
-      );
-      const error = module.HEAP32[errorPtr >> 2] ?? 0;
-      if (!ptr || error !== 0) {
-        throw createOpusError(module, error, "createEncoder");
-      }
-      this.#ptr = ptr;
-    } finally {
-      module._free(errorPtr);
-    }
-    let configured = false;
+    this.#ptr = createCodecHandle(module, "createEncoder", (errorPtr) =>
+      module._opus_encoder_create(options.sampleRate, options.channels, options.application, errorPtr),
+    );
     try {
       this.setBitrate(options.bitrate);
       this.setComplexity(options.complexity);
@@ -318,11 +282,9 @@ class WasmOpusEncoder implements OpusEncoderHandle {
       if (options.vbrConstraint !== undefined) {
         this.setVbrConstraint(options.vbrConstraint);
       }
-      configured = true;
-    } finally {
-      if (!configured) {
-        this.free();
-      }
+    } catch (error) {
+      this.free();
+      throw error;
     }
   }
 
@@ -490,24 +452,16 @@ class WasmOpusDecoder implements OpusDecoderHandle {
   #pcm: WasmBuffer;
   #ptr: number;
 
-  constructor(module: LibopusModule, options: NormalizedDecoderOptions) {
+  constructor(module: LibopusModule, options: ReturnType<typeof normalizeDecoderOptions>) {
     this.#module = module;
     this.#packet = new WasmBuffer(module);
     this.#pcm = new WasmBuffer(module);
     this.channels = options.channels;
     this.maxFrameSize = options.maxFrameSize;
     this.sampleRate = options.sampleRate;
-    const errorPtr = checkedMalloc(module, 4);
-    try {
-      const ptr = module._opus_decoder_create(options.sampleRate, options.channels, errorPtr);
-      const error = module.HEAP32[errorPtr >> 2] ?? 0;
-      if (!ptr || error !== 0) {
-        throw createOpusError(module, error, "createDecoder");
-      }
-      this.#ptr = ptr;
-    } finally {
-      module._free(errorPtr);
-    }
+    this.#ptr = createCodecHandle(module, "createDecoder", (errorPtr) =>
+      module._opus_decoder_create(options.sampleRate, options.channels, errorPtr),
+    );
   }
 
   decode(packet: Uint8Array | null, options: DecodeOptions = {}): Int16Array {
@@ -706,7 +660,7 @@ function toUint8Array(input: Int16Array | Uint8Array): Uint8Array {
     : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
 }
 
-function normalizeEncoderOptions(options: EncoderOptions): NormalizedEncoderOptions {
+function normalizeEncoderOptions(options: EncoderOptions) {
   const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
   const channels = options.channels ?? DEFAULT_CHANNELS;
   validateCodecOptions({ channels, sampleRate });
@@ -744,7 +698,7 @@ function normalizeEncoderOptions(options: EncoderOptions): NormalizedEncoderOpti
   };
 }
 
-function normalizeDecoderOptions(options: DecoderOptions): NormalizedDecoderOptions {
+function normalizeDecoderOptions(options: DecoderOptions) {
   const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
   const channels = options.channels ?? DEFAULT_CHANNELS;
   validateCodecOptions({ channels, sampleRate });
@@ -826,6 +780,24 @@ function validateInteger(value: number, name: string): void {
 function validateIntegerRange(value: number, min: number, max: number, name: string): void {
   if (!Number.isInteger(value) || value < min || value > max) {
     throw new RangeError(`${name} must be an integer from ${min} to ${max}`);
+  }
+}
+
+function createCodecHandle(
+  module: LibopusModule,
+  operation: "createEncoder" | "createDecoder",
+  create: (errorPtr: number) => number,
+): number {
+  const errorPtr = checkedMalloc(module, 4);
+  try {
+    const ptr = create(errorPtr);
+    const error = module.HEAP32[errorPtr >> 2] ?? 0;
+    if (!ptr || error !== 0) {
+      throw createOpusError(module, error, operation);
+    }
+    return ptr;
+  } finally {
+    module._free(errorPtr);
   }
 }
 
