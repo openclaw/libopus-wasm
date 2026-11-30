@@ -97,11 +97,14 @@ describe("libopus-wasm", () => {
     expect(decoded.length).toBe(160);
   });
 
-  it("supports raw encoder CTLs", async () => {
+  it("reports the application accepted by the native encoder", async () => {
     using encoder = await createEncoder();
-    encoder.encoderCtl(EncoderCtl.SetBitrate, 32_000);
+    encoder.encoderCtl(EncoderCtl.SetApplication, Application.RestrictedLowDelay);
+    expect(encoder.application).toBe(Application.RestrictedLowDelay);
 
-    expect(encoder.getBitrate()).toBe(32_000);
+    encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
+    expect(() => encoder.encoderCtl(EncoderCtl.SetApplication, Application.Voip)).toThrow(OpusError);
+    expect(encoder.application).toBe(Application.RestrictedLowDelay);
   });
 
   it("accepts Opus bitrate sentinels", async () => {
