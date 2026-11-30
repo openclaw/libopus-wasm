@@ -425,6 +425,22 @@ describe("libopus-wasm", () => {
     expect(() => opus.decode(Buffer.from([1, 2, 3]))).toThrow(/not ready/);
   });
 
+  it("rejects empty batches after disposal", async () => {
+    using encoder = await createEncoder();
+    using decoder = await createDecoder();
+    expect(encoder.encodeFrames([])).toEqual([]);
+    expect(encoder.encodeFloatFrames([])).toEqual([]);
+    expect(decoder.decodeFrames([])).toEqual([]);
+    expect(decoder.decodeFloatFrames([])).toEqual([]);
+
+    encoder.free();
+    decoder.free();
+    expect(() => encoder.encodeFrames([])).toThrow(/freed/);
+    expect(() => encoder.encodeFloatFrames([])).toThrow(/freed/);
+    expect(() => decoder.decodeFrames([])).toThrow(/freed/);
+    expect(() => decoder.decodeFloatFrames([])).toThrow(/freed/);
+  });
+
   it("supports explicit disposal", async () => {
     const encoder = await createEncoder();
     encoder[Symbol.dispose]();
