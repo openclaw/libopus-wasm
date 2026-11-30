@@ -55,13 +55,7 @@ type LibopusModule = {
   _opus_get_version_string: () => number;
   _opus_packet_get_bandwidth: (packetPtr: number) => number;
   _opus_packet_get_nb_channels: (packetPtr: number) => number;
-  _opus_packet_get_nb_samples: (
-    packetPtr: number,
-    packetLength: number,
-    sampleRate: number,
-  ) => number;
   _opus_packet_get_samples_per_frame: (packetPtr: number, sampleRate: number) => number;
-  _oc_packet_parse: (packetPtr: number, packetLength: number) => number;
   _oc_packet_validate_decode: (
     packetPtr: number,
     packetLength: number,

@@ -74,14 +74,6 @@ int oc_reset_decoder(OpusDecoder *decoder) {
   return opus_decoder_ctl(decoder, OPUS_RESET_STATE);
 }
 
-int oc_packet_parse(const unsigned char *data, opus_int32 len) {
-  unsigned char toc = 0;
-  const unsigned char *frames[48] = {0};
-  opus_int16 frame_sizes[48] = {0};
-  int payload_offset = 0;
-  return opus_packet_parse(data, len, &toc, frames, frame_sizes, &payload_offset);
-}
-
 int oc_packet_validate_decode(const unsigned char *data, opus_int32 len, opus_int32 sample_rate) {
   int channels = opus_packet_get_nb_channels(data);
   if (channels != 1 && channels != 2) {
