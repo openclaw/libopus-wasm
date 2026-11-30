@@ -51,10 +51,12 @@ The package is pure ESM with bundled TypeScript declarations:
 }
 ```
 
-To consume it from CommonJS, use a dynamic `import()`:
+From a CommonJS file, use a dynamic `import()`. This example prints the bundled libopus version:
 
 ```js
-const { createEncoder } = await import("libopus-wasm");
+import("libopus-wasm")
+  .then(({ loadLibopus }) => loadLibopus())
+  .then(({ version }) => console.log(version));
 ```
 
 ## TypeScript
