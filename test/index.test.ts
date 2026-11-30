@@ -166,15 +166,16 @@ describe("libopus-wasm", () => {
     expect(info.sampleRate).toBe(48_000);
   });
 
-  it("reports packet metadata at the caller-selected sample rate", async () => {
-    using encoder = await createEncoder({ channels: 1, sampleRate: 16_000 });
-    const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
+  it("reports multi-frame packet metadata at the caller-selected sample rate", async () => {
+    // Two equal-size 20 ms mono silence frames in a single Opus packet.
+    const packet = Uint8Array.of(0xf9, 0xff, 0xfe, 0xff, 0xfe);
     for (const sampleRate of [8000, 12000, 16000, 24000, 48000] as const) {
       const info = await getPacketInfo(packet, { sampleRate });
       expect(info).toMatchObject({
         channels: 1,
-        durationMs: 20,
-        samples: sampleRate / 50,
+        durationMs: 40,
+        frames: 2,
+        samples: sampleRate / 25,
         samplesPerFrame: sampleRate / 50,
         sampleRate,
       });

@@ -195,9 +195,8 @@ export async function getPacketInfo(
   const packetPtr = checkedMalloc(module, packet.byteLength);
   try {
     module.HEAPU8.set(packet, packetPtr);
-    checkOpusResult(module, module._oc_packet_validate_decode(packetPtr, packet.byteLength, sampleRate), "getPacketInfo");
-    const frames = checkOpusResult(module, module._oc_packet_parse(packetPtr, packet.byteLength), "getPacketInfo");
-    const samples = checkOpusResult(module, module._opus_packet_get_nb_samples(packetPtr, packet.byteLength, sampleRate), "getPacketInfo");
+    const samples = checkOpusResult(module, module._oc_packet_validate_decode(packetPtr, packet.byteLength, sampleRate), "getPacketInfo");
+    const samplesPerFrame = module._opus_packet_get_samples_per_frame(packetPtr, sampleRate);
     const channels = module._opus_packet_get_nb_channels(packetPtr);
     if (channels !== 1 && channels !== 2) {
       throw new OpusError(channels, `libopus getPacketInfo failed (${channels}): invalid channel count`);
@@ -208,9 +207,9 @@ export async function getPacketInfo(
       bandwidth: bandwidth as Bandwidth,
       channels,
       durationMs: (samples / sampleRate) * 1000,
-      frames,
+      frames: samples / samplesPerFrame,
       samples,
-      samplesPerFrame: module._opus_packet_get_samples_per_frame(packetPtr, sampleRate),
+      samplesPerFrame,
       sampleRate,
     };
   } finally {

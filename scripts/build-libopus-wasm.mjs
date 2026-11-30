@@ -66,9 +66,7 @@ const exportedFunctions = [
   "_opus_get_version_string",
   "_opus_packet_get_bandwidth",
   "_opus_packet_get_nb_channels",
-  "_opus_packet_get_nb_samples",
   "_opus_packet_get_samples_per_frame",
-  "_oc_packet_parse",
   "_oc_packet_validate_decode",
   "_opus_strerror",
 ];
