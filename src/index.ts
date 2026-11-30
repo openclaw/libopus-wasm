@@ -191,7 +191,7 @@ export async function loadLibopus(): Promise<{
   version: string;
 }> {
   const module = await getModule();
-  return { version: module.UTF8ToString(module._oc_get_version_string()) };
+  return { version: module.UTF8ToString(module._opus_get_version_string()) };
 }
 
 export async function createEncoder(options: EncoderOptions = {}): Promise<OpusEncoderHandle> {
@@ -219,12 +219,12 @@ export async function getPacketInfo(
     module.HEAPU8.set(packet, packetPtr);
     checkOpusResult(module, module._oc_packet_validate_decode(packetPtr, packet.byteLength, sampleRate), "getPacketInfo");
     const frames = checkOpusResult(module, module._oc_packet_parse(packetPtr, packet.byteLength), "getPacketInfo");
-    const samples = checkOpusResult(module, module._oc_packet_get_nb_samples(packetPtr, packet.byteLength, sampleRate), "getPacketInfo");
-    const channels = module._oc_packet_get_nb_channels(packetPtr);
+    const samples = checkOpusResult(module, module._opus_packet_get_nb_samples(packetPtr, packet.byteLength, sampleRate), "getPacketInfo");
+    const channels = module._opus_packet_get_nb_channels(packetPtr);
     if (channels !== 1 && channels !== 2) {
       throw new OpusError(channels, `libopus getPacketInfo failed (${channels}): invalid channel count`);
     }
-    const bandwidth = checkOpusResult(module, module._oc_packet_get_bandwidth(packetPtr), "getPacketInfo");
+    const bandwidth = checkOpusResult(module, module._opus_packet_get_bandwidth(packetPtr), "getPacketInfo");
     validateBandwidth(bandwidth as Bandwidth, "packet bandwidth");
     return {
       bandwidth: bandwidth as Bandwidth,
@@ -232,7 +232,7 @@ export async function getPacketInfo(
       durationMs: (samples / sampleRate) * 1000,
       frames,
       samples,
-      samplesPerFrame: module._oc_packet_get_samples_per_frame(packetPtr, sampleRate),
+      samplesPerFrame: module._opus_packet_get_samples_per_frame(packetPtr, sampleRate),
       sampleRate,
     };
   } finally {
@@ -287,7 +287,7 @@ class WasmOpusEncoder implements OpusEncoderHandle {
     this.sampleRate = options.sampleRate;
     const errorPtr = checkedMalloc(module, 4);
     try {
-      const ptr = module._oc_create_encoder(
+      const ptr = module._opus_encoder_create(
         options.sampleRate,
         options.channels,
         options.application,
@@ -366,7 +366,7 @@ class WasmOpusEncoder implements OpusEncoderHandle {
     }
     const encodedBytes = checkOpusResult(
       this.#module,
-      this.#module[float ? "_oc_encode_float" : "_oc_encode"](
+      this.#module[float ? "_opus_encode_float" : "_opus_encode"](
         this.#ptr,
         pcmPtr,
         frameSize,
@@ -465,7 +465,7 @@ class WasmOpusEncoder implements OpusEncoderHandle {
     }
     this.#packet.free();
     this.#pcm.free();
-    this.#module._oc_destroy_encoder(this.#ptr);
+    this.#module._opus_encoder_destroy(this.#ptr);
     this.#freed = true;
   }
 
@@ -499,7 +499,7 @@ class WasmOpusDecoder implements OpusDecoderHandle {
     this.sampleRate = options.sampleRate;
     const errorPtr = checkedMalloc(module, 4);
     try {
-      const ptr = module._oc_create_decoder(options.sampleRate, options.channels, errorPtr);
+      const ptr = module._opus_decoder_create(options.sampleRate, options.channels, errorPtr);
       const error = module.HEAP32[errorPtr >> 2] ?? 0;
       if (!ptr || error !== 0) {
         throw createOpusError(module, error, "createDecoder");
@@ -530,7 +530,7 @@ class WasmOpusDecoder implements OpusDecoderHandle {
       : (float ? "decodeFloat" : "decode");
     const decodedSamples = checkOpusResult(
       this.#module,
-      this.#module[float ? "_oc_decode_float" : "_oc_decode"](
+      this.#module[float ? "_opus_decode_float" : "_opus_decode"](
         this.#ptr,
         packetPtr,
         packetLength,
@@ -584,7 +584,7 @@ class WasmOpusDecoder implements OpusDecoderHandle {
     }
     this.#packet.free();
     this.#pcm.free();
-    this.#module._oc_destroy_decoder(this.#ptr);
+    this.#module._opus_decoder_destroy(this.#ptr);
     this.#freed = true;
   }
 
@@ -689,7 +689,7 @@ function resolveOpusErrorCodeName(code: number): OpusErrorCodeName | undefined {
 }
 
 function createOpusError(module: LibopusModule, code: number, operation: string): OpusError {
-  const message = module.UTF8ToString(module._oc_strerror(code));
+  const message = module.UTF8ToString(module._opus_strerror(code));
   return new OpusError(code, `libopus ${operation} failed (${code}): ${message}`, operation);
 }
 
