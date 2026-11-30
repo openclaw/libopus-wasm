@@ -26,25 +26,20 @@ describe("libopus-wasm", () => {
   });
 
   it("uses Discord-ready defaults", async () => {
-    const encoder = await createEncoder();
-    const decoder = await createDecoder();
-    try {
-      const pcm = makeSineFrame(encoder.frameSize, encoder.channels);
+    using encoder = await createEncoder();
+    using decoder = await createDecoder();
+    const pcm = makeSineFrame(encoder.frameSize, encoder.channels);
 
-      const packet = encoder.encode(pcm);
-      const decoded = decoder.decode(packet);
+    const packet = encoder.encode(pcm);
+    const decoded = decoder.decode(packet);
 
-      expect(encoder.application).toBe(Application.Audio);
-      expect(encoder.channels).toBe(2);
-      expect(encoder.frameSize).toBe(960);
-      expect(encoder.sampleRate).toBe(48_000);
-      expect(packet.byteLength).toBeGreaterThan(0);
-      expect(packet.byteLength).toBeLessThan(4000);
-      expect(decoded.length).toBe(encoder.frameSize * encoder.channels);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+    expect(encoder.application).toBe(Application.Audio);
+    expect(encoder.channels).toBe(2);
+    expect(encoder.frameSize).toBe(960);
+    expect(encoder.sampleRate).toBe(48_000);
+    expect(packet.byteLength).toBeGreaterThan(0);
+    expect(packet.byteLength).toBeLessThan(4000);
+    expect(decoded.length).toBe(encoder.frameSize * encoder.channels);
   });
 
   it.each([false, true])("preserves batch order and output ownership (float=%s)", async (float) => {
@@ -92,45 +87,32 @@ describe("libopus-wasm", () => {
   });
 
   it("derives 20 ms default frames from non-48 kHz sample rates", async () => {
-    const encoder = await createEncoder({ channels: 1, sampleRate: 8000 });
-    const decoder = await createDecoder({ channels: 1, sampleRate: 8000 });
-    try {
-      const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
-      const decoded = decoder.decode(packet);
+    using encoder = await createEncoder({ channels: 1, sampleRate: 8000 });
+    using decoder = await createDecoder({ channels: 1, sampleRate: 8000 });
+    const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
+    const decoded = decoder.decode(packet);
 
-      expect(encoder.frameSize).toBe(160);
-      expect(decoder.maxFrameSize).toBe(960);
-      expect(decoded.length).toBe(160);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+    expect(encoder.frameSize).toBe(160);
+    expect(decoder.maxFrameSize).toBe(960);
+    expect(decoded.length).toBe(160);
   });
 
   it("supports raw encoder CTLs", async () => {
-    const encoder = await createEncoder();
-    try {
-      encoder.encoderCtl(EncoderCtl.SetBitrate, 32_000);
+    using encoder = await createEncoder();
+    encoder.encoderCtl(EncoderCtl.SetBitrate, 32_000);
 
-      expect(encoder.getBitrate()).toBe(32_000);
-    } finally {
-      encoder.free();
-    }
+    expect(encoder.getBitrate()).toBe(32_000);
   });
 
   it("accepts Opus bitrate sentinels", async () => {
-    const encoder = await createEncoder({ bitrate: "auto" });
-    try {
-      expect(encoder.getBitrate()).toBeGreaterThan(0);
+    using encoder = await createEncoder({ bitrate: "auto" });
+    expect(encoder.getBitrate()).toBeGreaterThan(0);
 
-      encoder.setBitrate("max");
-      expect(encoder.getBitrate()).toBeGreaterThan(0);
+    encoder.setBitrate("max");
+    expect(encoder.getBitrate()).toBeGreaterThan(0);
 
-      encoder.setBitrate(Bitrate.Auto);
-      expect(encoder.getBitrate()).toBeGreaterThan(0);
-    } finally {
-      encoder.free();
-    }
+    encoder.setBitrate(Bitrate.Auto);
+    expect(encoder.getBitrate()).toBeGreaterThan(0);
   });
 
   it.each([120, 240, 480, 960, 1920, 2880])(
@@ -168,39 +150,31 @@ describe("libopus-wasm", () => {
   );
 
   it("validates raw packets and reports their metadata", async () => {
-    const encoder = await createEncoder({ frameSize: 960, sampleRate: 48_000 });
-    try {
-      const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
-      const info = await getPacketInfo(packet);
+    using encoder = await createEncoder({ frameSize: 960, sampleRate: 48_000 });
+    const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
+    const info = await getPacketInfo(packet);
 
-      expect(Object.values(Bandwidth)).toContain(info.bandwidth);
-      expect(info.channels).toBe(2);
-      expect(info.durationMs).toBe(20);
-      expect(info.frames).toBe(1);
-      expect(info.samples).toBe(960);
-      expect(info.samplesPerFrame).toBe(960);
-      expect(info.sampleRate).toBe(48_000);
-    } finally {
-      encoder.free();
-    }
+    expect(Object.values(Bandwidth)).toContain(info.bandwidth);
+    expect(info.channels).toBe(2);
+    expect(info.durationMs).toBe(20);
+    expect(info.frames).toBe(1);
+    expect(info.samples).toBe(960);
+    expect(info.samplesPerFrame).toBe(960);
+    expect(info.sampleRate).toBe(48_000);
   });
 
   it("reports packet metadata at the caller-selected sample rate", async () => {
-    const encoder = await createEncoder({ channels: 1, sampleRate: 16_000 });
-    try {
-      const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
-      for (const sampleRate of [8000, 12000, 16000, 24000, 48000] as const) {
-        const info = await getPacketInfo(packet, { sampleRate });
-        expect(info).toMatchObject({
-          channels: 1,
-          durationMs: 20,
-          samples: sampleRate / 50,
-          samplesPerFrame: sampleRate / 50,
-          sampleRate,
-        });
-      }
-    } finally {
-      encoder.free();
+    using encoder = await createEncoder({ channels: 1, sampleRate: 16_000 });
+    const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
+    for (const sampleRate of [8000, 12000, 16000, 24000, 48000] as const) {
+      const info = await getPacketInfo(packet, { sampleRate });
+      expect(info).toMatchObject({
+        channels: 1,
+        durationMs: 20,
+        samples: sampleRate / 50,
+        samplesPerFrame: sampleRate / 50,
+        sampleRate,
+      });
     }
   });
 
@@ -213,25 +187,20 @@ describe("libopus-wasm", () => {
   });
 
   it("synthesizes packet-loss concealment frames", async () => {
-    const encoder = await createEncoder({ fec: true, packetLossPercent: 15 });
-    const decoder = await createDecoder();
-    try {
-      const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
-      decoder.decode(packet);
+    using encoder = await createEncoder({ fec: true, packetLossPercent: 15 });
+    using decoder = await createDecoder();
+    const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
+    decoder.decode(packet);
 
-      const concealed = decoder.decodePacketLoss(encoder.frameSize);
-      const concealedViaNull = decoder.decode(null, { frameSize: encoder.frameSize });
-      const concealedThirtyMs = decoder.decodePacketLoss(1440);
-      const concealedFloat = decoder.decodePacketLossFloat(encoder.frameSize);
+    const concealed = decoder.decodePacketLoss(encoder.frameSize);
+    const concealedViaNull = decoder.decode(null, { frameSize: encoder.frameSize });
+    const concealedThirtyMs = decoder.decodePacketLoss(1440);
+    const concealedFloat = decoder.decodePacketLossFloat(encoder.frameSize);
 
-      expect(concealed.length).toBe(encoder.frameSize * encoder.channels);
-      expect(concealedViaNull.length).toBe(encoder.frameSize * encoder.channels);
-      expect(concealedThirtyMs.length).toBe(1440 * encoder.channels);
-      expect(concealedFloat.length).toBe(encoder.frameSize * encoder.channels);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+    expect(concealed.length).toBe(encoder.frameSize * encoder.channels);
+    expect(concealedViaNull.length).toBe(encoder.frameSize * encoder.channels);
+    expect(concealedThirtyMs.length).toBe(1440 * encoder.channels);
+    expect(concealedFloat.length).toBe(encoder.frameSize * encoder.channels);
   });
 
   it.each([false, true])("recovers a missing frame from in-band FEC (float=%s)", async (float) => {
@@ -265,64 +234,51 @@ describe("libopus-wasm", () => {
   });
 
   it("rejects pointer-style CTL requests at the JS boundary", async () => {
-    const encoder = await createEncoder();
-    const decoder = await createDecoder();
-    try {
-      decoder.decoderCtl(DecoderCtl.SetGain, 0);
+    using encoder = await createEncoder();
+    using decoder = await createDecoder();
+    decoder.decoderCtl(DecoderCtl.SetGain, 0);
 
-      expect(() => encoder.encoderCtl(4003, 0)).toThrow(RangeError);
-      expect(() => decoder.decoderCtl(4045, 0)).toThrow(RangeError);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+    expect(() => encoder.encoderCtl(4003, 0)).toThrow(RangeError);
+    expect(() => decoder.decoderCtl(4045, 0)).toThrow(RangeError);
   });
 
   it("returns JS errors for invalid packets", async () => {
-    const decoder = await createDecoder();
+    using decoder = await createDecoder();
+    expect(() => decoder.decode(new Uint8Array())).toThrow(RangeError);
+    expect(() => decoder.decode(null, { decodeFec: true })).toThrow(RangeError);
+    let error: unknown;
     try {
-      expect(() => decoder.decode(new Uint8Array())).toThrow(RangeError);
-      expect(() => decoder.decode(null, { decodeFec: true })).toThrow(RangeError);
-      let error: unknown;
-      try {
-        decoder.decode(new Uint8Array([1, 2, 3, 4]));
-      } catch (err) {
-        error = err;
-      }
+      decoder.decode(new Uint8Array([1, 2, 3, 4]));
+    } catch (err) {
+      error = err;
+    }
 
-      expect(error).toBeInstanceOf(OpusError);
-      expect(isOpusError(error)).toBe(true);
-      expect(error).toMatchObject({
+    expect(error).toBeInstanceOf(OpusError);
+    expect(isOpusError(error)).toBe(true);
+    expect(error).toMatchObject({
+      code: OpusErrorCode.InvalidPacket,
+      codeName: "InvalidPacket",
+      operation: "decode",
+    });
+    expect(
+      isOpusError({
+        name: "OpusError",
+        message: "libopus decode failed (-4): corrupted stream",
         code: OpusErrorCode.InvalidPacket,
         codeName: "InvalidPacket",
         operation: "decode",
-      });
-      expect(
-        isOpusError({
-          name: "OpusError",
-          message: "libopus decode failed (-4): corrupted stream",
-          code: OpusErrorCode.InvalidPacket,
-          codeName: "InvalidPacket",
-          operation: "decode",
-        }),
-      ).toBe(true);
-    } finally {
-      decoder.free();
-    }
+      }),
+    ).toBe(true);
   });
 
   it("rejects invalid frame sizes before touching wasm", async () => {
-    const encoder = await createEncoder({ channels: 1, sampleRate: 8000 });
-    try {
-      expect(() => encoder.encode(new Int16Array(0), { frameSize: 0 })).toThrow(RangeError);
-      expect(() => encoder.encode(new Int16Array(5760), { frameSize: 5760 })).toThrow(
-        /samples at 8000 Hz/,
-      );
-      expect(() => encoder.encode(makeSineFrame(160, 1), { maxPacketBytes: 0 })).toThrow(RangeError);
-      expect(() => encoder.encodeFloat(new Float32Array(0), { frameSize: 160 })).toThrow(RangeError);
-    } finally {
-      encoder.free();
-    }
+    using encoder = await createEncoder({ channels: 1, sampleRate: 8000 });
+    expect(() => encoder.encode(new Int16Array(0), { frameSize: 0 })).toThrow(RangeError);
+    expect(() => encoder.encode(new Int16Array(5760), { frameSize: 5760 })).toThrow(
+      /samples at 8000 Hz/,
+    );
+    expect(() => encoder.encode(makeSineFrame(160, 1), { maxPacketBytes: 0 })).toThrow(RangeError);
+    expect(() => encoder.encodeFloat(new Float32Array(0), { frameSize: 160 })).toThrow(RangeError);
   });
 
   it("rejects invalid codec and tuning options", async () => {
@@ -332,18 +288,14 @@ describe("libopus-wasm", () => {
     await expect(createDecoder({ maxFrameSize: 0 })).rejects.toThrow(RangeError);
     await expect(createEncoder({ maxBandwidth: 9999 as Bandwidth })).rejects.toThrow(RangeError);
 
-    const encoder = await createEncoder();
-    try {
-      expect(() => encoder.setComplexity(11)).toThrow(RangeError);
-      expect(() => encoder.setPacketLossPercent(101)).toThrow(RangeError);
-      expect(() => encoder.setMaxBandwidth(9999 as Bandwidth)).toThrow(RangeError);
-      expect(() => encoder.setSignal(9999 as Signal)).toThrow(RangeError);
-      expect(() => encoder.setBitrate(0)).toThrow(RangeError);
-      expect(() => encoder.encoderCtl(EncoderCtl.SetBitrate + 0.5, 32_000)).toThrow(RangeError);
-      expect(() => encoder.encoderCtl(EncoderCtl.SetBitrate, 32_000.5)).toThrow(RangeError);
-    } finally {
-      encoder.free();
-    }
+    using encoder = await createEncoder();
+    expect(() => encoder.setComplexity(11)).toThrow(RangeError);
+    expect(() => encoder.setPacketLossPercent(101)).toThrow(RangeError);
+    expect(() => encoder.setMaxBandwidth(9999 as Bandwidth)).toThrow(RangeError);
+    expect(() => encoder.setSignal(9999 as Signal)).toThrow(RangeError);
+    expect(() => encoder.setBitrate(0)).toThrow(RangeError);
+    expect(() => encoder.encoderCtl(EncoderCtl.SetBitrate + 0.5, 32_000)).toThrow(RangeError);
+    expect(() => encoder.encoderCtl(EncoderCtl.SetBitrate, 32_000.5)).toThrow(RangeError);
   });
 
   it("validates decode capacity and freed decoders", async () => {
@@ -367,26 +319,22 @@ describe("libopus-wasm", () => {
   });
 
   it("offers an async @discordjs/opus-compatible adapter", async () => {
-    const opus = await DiscordOpusEncoder.create(48_000, 2);
-    try {
-      const pcm = Buffer.from(makeSineFrame(960, 2).buffer);
+    using opus = await DiscordOpusEncoder.create(48_000, 2);
+    const pcm = Buffer.from(makeSineFrame(960, 2).buffer);
 
-      const packet = opus.encode(pcm);
-      const decoded = opus.decode(packet);
-      opus.applyEncoderCTL(EncoderCtl.SetBandwidth, 1105);
-      opus.applyEncoderCTL(EncoderCtl.SetForceChannels, 2);
-      opus.applyDecoderCTL(DecoderCtl.SetPhaseInversionDisabled, 1);
-      opus.setBitrate(48_000);
-      opus.setFEC(true);
-      opus.setPLP(10);
+    const packet = opus.encode(pcm);
+    const decoded = opus.decode(packet);
+    opus.applyEncoderCTL(EncoderCtl.SetBandwidth, 1105);
+    opus.applyEncoderCTL(EncoderCtl.SetForceChannels, 2);
+    opus.applyDecoderCTL(DecoderCtl.SetPhaseInversionDisabled, 1);
+    opus.setBitrate(48_000);
+    opus.setFEC(true);
+    opus.setPLP(10);
 
-      expect(packet).toBeInstanceOf(Buffer);
-      expect(decoded).toBeInstanceOf(Buffer);
-      expect(decoded.byteLength).toBe(960 * 2 * 2);
-      expect(opus.getBitrate()).toBe(48_000);
-    } finally {
-      opus.free();
-    }
+    expect(packet).toBeInstanceOf(Buffer);
+    expect(decoded).toBeInstanceOf(Buffer);
+    expect(decoded.byteLength).toBe(960 * 2 * 2);
+    expect(opus.getBitrate()).toBe(48_000);
   });
 
   it("surfaces async discord adapter init failures from sync methods", async () => {
