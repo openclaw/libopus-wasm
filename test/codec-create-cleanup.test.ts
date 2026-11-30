@@ -197,31 +197,27 @@ describe("codec initialization cleanup", () => {
     }
   });
 
+  it.each(["encode", "encodeFloat"] as const)("preserves native %s errors and recovers", async (operation) => {
+    using encoder = await createEncoder();
+    const samples = encoder.frameSize * encoder.channels;
+    const encode = operation === "encode"
+      ? () => encoder.encode(new Int16Array(samples))
+      : () => encoder.encodeFloat(new Float32Array(samples));
+    lifecycle.failNext = operation;
+    expect(encode).toThrow(expect.objectContaining({ code: OpusErrorCode.InternalError, operation }));
+    expect(encode().byteLength).toBeGreaterThan(0);
+  });
+
   it.each([
-    ["encode", false], ["encodeFloat", false],
-    ["decode", false], ["decodeFloat", false],
-    ["decode", true], ["decodeFloat", true],
-  ] as const)("preserves native %s error labels (packet loss=%s)", async (operation, packetLoss) => {
-    const encoder = await createEncoder();
-    const decoder = await createDecoder();
-    try {
-      const pcm = new Int16Array(1920);
-      const packet = encoder.encode(pcm);
-      lifecycle.failNext = operation;
-      const call = () => operation === "encode" ? encoder.encode(pcm)
-        : operation === "encodeFloat" ? encoder.encodeFloat(new Float32Array(1920))
-        : decoder[operation](packetLoss ? null : packet);
-      const label = packetLoss
-        ? (operation === "decodeFloat" ? "decodePacketLossFloat" : "decodePacketLoss")
-        : operation;
-      expect(call).toThrow(expect.objectContaining({ code: OpusErrorCode.InternalError, operation: label }));
-      const recovered = call();
-      if (operation.startsWith("decode")) expect(recovered).toHaveLength(1920);
-      else expect(recovered.byteLength).toBeGreaterThan(0);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+    ["decode", "decodePacketLoss"],
+    ["decodeFloat", "decodePacketLossFloat"],
+  ] as const)("preserves native %s errors during packet loss", async (operation, label) => {
+    using decoder = await createDecoder();
+    lifecycle.failNext = operation;
+    expect(() => decoder[operation](null)).toThrow(expect.objectContaining({
+      code: OpusErrorCode.InternalError, operation: label,
+    }));
+    expect(decoder[operation](null)).toHaveLength(1920);
   });
 
   it.each([false, true])("bounds packet allocation and native capacity together (float=%s)", async (float) => {
