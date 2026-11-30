@@ -13,15 +13,17 @@ describe("codec format paths", () => {
       for (let i = 0; i < length; i += 1) integers[i] = Math.round(Math.sin(i / 20) * 8000);
       const floats = new Float32Array(length + 8).fill(1).subarray(4, length + 4);
       floats.set(Float32Array.from(integers, (value) => value / 32768));
+      const integerReference = integers.slice();
+      const floatReference = floats.slice();
       const bytes = new Uint8Array(integers.buffer, integers.byteOffset, integers.byteLength);
       const retained: Array<Int16Array | Float32Array | Uint8Array> = [];
       const snapshots: Array<Int16Array | Float32Array | Uint8Array> = [];
       for (const float of [false, true, false, true]) {
         const packet = float ? encoder.encodeFloat(floats) : encoder.encode(bytes);
-        const expectedPacket = float ? referenceEncoder.encodeFloat(floats) : referenceEncoder.encode(integers);
+        const expectedPacket = float ? referenceEncoder.encodeFloat(floatReference) : referenceEncoder.encode(integerReference);
         expect(packet).toEqual(expectedPacket);
         const output = float ? decoder.decodeFloat(packet) : decoder.decode(packet);
-        const expected = float ? referenceDecoder.decodeFloat(packet) : referenceDecoder.decode(packet);
+        const expected = float ? referenceDecoder.decodeFloat(expectedPacket) : referenceDecoder.decode(expectedPacket);
         expect(output).toEqual(expected);
         expect(output).toBeInstanceOf(float ? Float32Array : Int16Array);
         retained.push(packet, output);
