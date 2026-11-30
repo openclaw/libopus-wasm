@@ -10,11 +10,11 @@ const builder = path.join(repoRoot, "scripts", "build-docs-site.mjs");
 
 describe("docs site discovery and URLs", () => {
   it.each([
-    { cname: "", nested: false, broken: false },
-    { cname: "", nested: true, broken: false },
-    { cname: "", nested: true, broken: true },
-    { cname: "docs.example.com", nested: true, broken: false },
-    { cname: "docs.example.com", nested: true, broken: true },
+    { cname: "", nested: false, broken: null },
+    { cname: "", nested: true, broken: null },
+    { cname: "", nested: true, broken: "cross-page" },
+    { cname: "docs.example.com", nested: true, broken: null },
+    { cname: "docs.example.com", nested: true, broken: "same-page" },
   ])("handles nested pages with %j", ({ cname, nested, broken }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "libopus-docs-test-"));
     const docs = path.join(root, "docs");
@@ -28,8 +28,8 @@ describe("docs site discovery and URLs", () => {
       fs.writeFileSync(path.join(docs, "install.md"), "# Install\n");
       fs.writeFileSync(path.join(docs, "quickstart.md"), "# Quickstart\n");
       fs.writeFileSync(path.join(docs, guideSource),
-        `# Guide\n\n[Details](details.md#${broken ? "missing" : "topic"})\n`);
-      fs.writeFileSync(path.join(docs, section, "details.md"), "# Details\n\n## Topic\n");
+        `# Guide\n\n[Details](details.md#${broken === "cross-page" ? "missing" : "topic"})\n`);
+      fs.writeFileSync(path.join(docs, section, "details.md"), `# Details\n\n## Topic\n\n[Jump](#${broken === "same-page" ? "missing" : "topic"})\n`);
       fs.writeFileSync(path.join(docs, "ignored.txt"), "[Bad](missing.md)");
       if (cname) fs.writeFileSync(path.join(root, "CNAME"), cname);
       const build = () => execFileSync(process.execPath, [builder], { cwd: root, stdio: "pipe" });

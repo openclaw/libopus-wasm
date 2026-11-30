@@ -724,18 +724,21 @@ function validateLinks(outputDir) {
     const html = fs.readFileSync(file, "utf8");
     for (const match of html.matchAll(/href="([^"]+)"/g)) {
       const href = match[1];
-      if (/^(#|https?:|mailto:|tel:|javascript:)/.test(href)) continue;
+      if (/^(https?:|mailto:|tel:|javascript:)/.test(href)) continue;
       const [rawPath, anchor = ""] = href.split("#");
-      const targetPath = rawPath ? path.resolve(path.dirname(file), rawPath) : file;
-      const target = fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory()
-        ? path.join(targetPath, "index.html")
-        : targetPath;
-      if (!fs.existsSync(target)) {
-        failures.push(`${path.relative(outputDir, file)}: ${href} -> missing ${path.relative(outputDir, target)}`);
-        continue;
+      let target = file;
+      if (rawPath) {
+        const targetPath = path.resolve(path.dirname(file), rawPath);
+        target = fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory()
+          ? path.join(targetPath, "index.html")
+          : targetPath;
+        if (!fs.existsSync(target)) {
+          failures.push(`${path.relative(outputDir, file)}: ${href} -> missing ${path.relative(outputDir, target)}`);
+          continue;
+        }
       }
       if (anchor) {
-        const targetHtml = fs.readFileSync(target, "utf8");
+        const targetHtml = target === file ? html : fs.readFileSync(target, "utf8");
         if (!targetHtml.includes(`id="${anchor}"`) && !targetHtml.includes(`name="${anchor}"`)) {
           failures.push(`${path.relative(outputDir, file)}: ${href} -> missing anchor`);
         }
