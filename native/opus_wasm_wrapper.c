@@ -43,31 +43,22 @@ int oc_encoder_ctl(OpusEncoder *encoder, int request, int value) {
   }
 }
 
+static int encoder_ctl_get_int(OpusEncoder *encoder, int request) {
+  opus_int32 value = 0;
+  int error = opus_encoder_ctl(encoder, request, &value);
+  return error == OPUS_OK ? value : error;
+}
+
 int oc_encoder_ctl_get_bitrate(OpusEncoder *encoder) {
-  opus_int32 bitrate = 0;
-  int error = opus_encoder_ctl(encoder, OPUS_GET_BITRATE(&bitrate));
-  if (error != OPUS_OK) {
-    return error;
-  }
-  return bitrate;
+  return encoder_ctl_get_int(encoder, OPUS_GET_BITRATE_REQUEST);
 }
 
 int oc_encoder_ctl_get_lookahead(OpusEncoder *encoder) {
-  int lookahead = 0;
-  int error = opus_encoder_ctl(encoder, OPUS_GET_LOOKAHEAD(&lookahead));
-  if (error != OPUS_OK) {
-    return error;
-  }
-  return lookahead;
+  return encoder_ctl_get_int(encoder, OPUS_GET_LOOKAHEAD_REQUEST);
 }
 
 int oc_encoder_ctl_get_in_dtx(OpusEncoder *encoder) {
-  int in_dtx = 0;
-  int error = opus_encoder_ctl(encoder, OPUS_GET_IN_DTX(&in_dtx));
-  if (error != OPUS_OK) {
-    return error;
-  }
-  return in_dtx;
+  return encoder_ctl_get_int(encoder, OPUS_GET_IN_DTX_REQUEST);
 }
 
 int oc_reset_decoder(OpusDecoder *decoder) {
