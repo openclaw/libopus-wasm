@@ -4,6 +4,7 @@ Audited all six test files, the native bindings, build scripts, CI, and package 
 
 | Surface | Decision | Validation |
 | --- | --- | --- |
+| Empty batch lifecycle | Check live and disposed encoder and decoder handles for both PCM formats. | Real WASM exercises all four batch entry points with empty inputs. |
 | Encoder initialization | Merge duplicate native instrumentation into `codec-create-cleanup.test.ts`; retain validation-before-allocation and cleanup-after-setter-failure cases. | 51 tests pass on Linux Node 22/24/26 ([#27](https://github.com/openclaw/libopus-wasm/pull/27)). |
 | Docs link validation | Replace a duplicate cross-page failure with a broken same-page fragment. | The site builder checks anchors in both the referring page and linked pages. |
 | Packet-size limits | Replace copied sine generator with zero PCM; remove repeated default packet-cap assertion. | Bounds rejection still followed by successful encoding. |

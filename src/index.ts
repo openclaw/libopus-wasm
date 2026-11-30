@@ -341,10 +341,12 @@ class WasmOpusEncoder implements OpusEncoderHandle {
   }
 
   encodeFrames(frames: readonly (Int16Array | Uint8Array)[], options: EncodeOptions = {}): Uint8Array[] {
+    this.#assertLive();
     return frames.map((frame) => this.encode(frame, options));
   }
 
   encodeFloatFrames(frames: readonly Float32Array[], options: EncodeOptions = {}): Uint8Array[] {
+    this.#assertLive();
     return frames.map((frame) => this.encodeFloat(frame, options));
   }
 
@@ -502,10 +504,12 @@ class WasmOpusDecoder implements OpusDecoderHandle {
   }
 
   decodeFrames(packets: readonly (Uint8Array | null)[], options: DecodeOptions = {}): Int16Array[] {
+    this.#assertLive();
     return packets.map((packet) => this.decode(packet, options));
   }
 
   decodeFloatFrames(packets: readonly (Uint8Array | null)[], options: DecodeOptions = {}): Float32Array[] {
+    this.#assertLive();
     return packets.map((packet) => this.decodeFloat(packet, options));
   }
 
