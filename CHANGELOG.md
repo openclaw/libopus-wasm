@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep `encoder.application` in sync with successful raw application changes.
+
 - Empty PCM and packet batches now reject calls on a freed codec handle, matching single-frame operations.
 
 - Pin the reusable npm release workflow so retries find existing drafts and validate every release/asset listing page before writing.

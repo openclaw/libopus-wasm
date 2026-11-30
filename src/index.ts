@@ -245,7 +245,7 @@ class WasmBuffer {
 }
 
 class WasmOpusEncoder implements OpusEncoderHandle {
-  readonly application: Application;
+  application: Application;
   readonly channels: ChannelCount;
   readonly frameSize: number;
   readonly sampleRate: SampleRate;
@@ -358,6 +358,9 @@ class WasmOpusEncoder implements OpusEncoderHandle {
       throw new RangeError("encoderCtl only supports integer setter requests");
     }
     checkOpusResult(this.#module, this.#module._oc_encoder_ctl(this.#ptr, request, value), "encoderCtl");
+    if (request === EncoderCtl.SetApplication && isApplication(value)) {
+      this.application = value;
+    }
   }
 
   setBitrate(bitrate: Bitrate): void {
@@ -664,12 +667,16 @@ function toUint8Array(input: Int16Array | Uint8Array): Uint8Array {
     : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
 }
 
+function isApplication(value: number): value is Application {
+  return Object.values(Application).some((mode) => mode === value);
+}
+
 function normalizeEncoderOptions(options: EncoderOptions) {
   const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
   const channels = options.channels ?? DEFAULT_CHANNELS;
   validateCodecOptions({ channels, sampleRate });
   const application = options.application ?? Application.Audio;
-  if (!Object.values(Application).includes(application)) {
+  if (!isApplication(application)) {
     throw new RangeError("application must be Application.Voip, Application.Audio, or Application.RestrictedLowDelay");
   }
   const frameSize = options.frameSize ?? samplesForDuration(sampleRate, DEFAULT_FRAME_DURATION_MS);

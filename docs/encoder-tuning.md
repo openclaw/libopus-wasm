@@ -33,9 +33,9 @@ const encoder = await createEncoder({
 
 ## Application mode
 
-Set this at construction — it cannot change after the encoder is created.
-Only the three `Application` values below are accepted; other numbers throw a
-`RangeError` before native encoder allocation.
+Set this at construction or call `encoder.encoderCtl(EncoderCtl.SetApplication, mode)` before encoding the first frame. The `encoder.application` property reflects the last accepted mode.
+The constructor accepts the three `Application` values below and throws a
+`RangeError` for other numbers before allocating the native encoder.
 
 | Mode | Best for |
 | --- | --- |
