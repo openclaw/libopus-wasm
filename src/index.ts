@@ -337,7 +337,7 @@ class WasmOpusEncoder implements OpusEncoderHandle {
   #encode(pcm: Int16Array | Uint8Array | Float32Array, options: EncodeOptions, float: boolean): Uint8Array {
     this.#assertLive();
     const frameSize = options.frameSize ?? this.frameSize;
-    validateEncodeFrameSize(frameSize, this.sampleRate, "frameSize");
+    validateEncodeFrameSize(frameSize, this.sampleRate);
     const input = float ? (pcm as Float32Array) : toUint8Array(pcm as Int16Array | Uint8Array);
     const expectedSamples = frameSize * this.channels;
     if (float) {
@@ -715,7 +715,7 @@ function normalizeEncoderOptions(options: EncoderOptions): NormalizedEncoderOpti
     throw new RangeError("application must be Application.Voip, Application.Audio, or Application.RestrictedLowDelay");
   }
   const frameSize = options.frameSize ?? samplesForDuration(sampleRate, DEFAULT_FRAME_DURATION_MS);
-  validateEncodeFrameSize(frameSize, sampleRate, "frameSize");
+  validateEncodeFrameSize(frameSize, sampleRate);
   if (options.maxBandwidth !== undefined) {
     validateBandwidth(options.maxBandwidth, "maxBandwidth");
   }
@@ -788,8 +788,11 @@ function validateBandwidth(bandwidth: Bandwidth, name: string): void {
   }
 }
 
-function validateEncodeFrameSize(frameSize: number, sampleRate: SampleRate, name: string): void {
-  validateFrameSizeForDurations(frameSize, sampleRate, name, ENCODE_FRAME_DURATIONS_MS);
+function validateEncodeFrameSize(frameSize: number, sampleRate: SampleRate): void {
+  const validFrameSizes = ENCODE_FRAME_DURATIONS_MS.map((durationMs) => samplesForDuration(sampleRate, durationMs));
+  if (!Number.isInteger(frameSize) || !validFrameSizes.includes(frameSize)) {
+    throw new RangeError(`frameSize must be one of ${validFrameSizes.join(", ")} samples at ${sampleRate} Hz`);
+  }
 }
 
 function validateDecodeCapacity(frameSize: number, sampleRate: SampleRate, name: string): void {
@@ -811,18 +814,6 @@ function validatePlcFrameSize(frameSize: number, sampleRate: SampleRate, name: s
     throw new RangeError(
       `${name} must be a multiple of ${minFrameSize} samples from ${minFrameSize} to ${maxFrameSize} at ${sampleRate} Hz`,
     );
-  }
-}
-
-function validateFrameSizeForDurations(
-  frameSize: number,
-  sampleRate: SampleRate,
-  name: string,
-  durationsMs: readonly number[],
-): void {
-  const validFrameSizes = durationsMs.map((durationMs) => samplesForDuration(sampleRate, durationMs));
-  if (!Number.isInteger(frameSize) || !validFrameSizes.includes(frameSize)) {
-    throw new RangeError(`${name} must be one of ${validFrameSizes.join(", ")} samples at ${sampleRate} Hz`);
   }
 }
 

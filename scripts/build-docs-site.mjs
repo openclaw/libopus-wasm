@@ -262,7 +262,7 @@ function markdownToHtml(markdown, currentRel, context) {
       flushBlockquote();
       if (fence) {
         const body = highlightCode(fence.lines.join("\n"), fence.lang);
-        html.push(`<pre><code class="language-${escapeAttr(fence.lang)}">${body}</code></pre>`);
+        html.push(`<pre><code class="language-${escapeHtml(fence.lang)}">${body}</code></pre>`);
         fence = null;
       } else {
         fence = { lang: fenceMatch[1] || "text", lines: [] };
@@ -360,7 +360,7 @@ function inline(text, currentRel) {
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>")
     .replace(/(^|[^_])_([^_\s][^_]*?)_(?!_)/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => `<a href="${escapeAttr(rewriteHref(href, currentRel))}">${label}</a>`)
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => `<a href="${escapeHtml(rewriteHref(href, currentRel))}">${label}</a>`)
     .replace(/&lt;(https?:\/\/[^\s<>]+)&gt;/g, '<a href="$1">$1</a>');
   html = html.replace(/\\\|/g, "|").replace(/&lt;br&gt;/g, "<br>");
   const label = source
@@ -456,7 +456,7 @@ function standardHero(page, sectionName, editUrl) {
         </div>
         <div class="hero-meta">
           <a class="repo" href="${repoBase}" rel="noopener">GitHub</a>
-          <a class="edit" href="${escapeAttr(editUrl)}" rel="noopener">Edit page</a>
+          <a class="edit" href="${escapeHtml(editUrl)}" rel="noopener">Edit page</a>
         </div>
       </header>`;
 }
@@ -495,7 +495,7 @@ function layout({ page, html, toc, prev, next, sectionName }) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(titleSuffix)}</title>
-  <meta name="description" content="${escapeAttr(description)}">
+  <meta name="description" content="${escapeHtml(description)}">
   ${socialMeta}
   <link rel="icon" href="${rootPrefix}favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -538,7 +538,7 @@ function pageCanonicalUrl(page) {
 }
 
 function tagHtml([tag, k1, v1, k2, v2]) {
-  return tag === "link" ? `<link ${k1}="${v1}" ${k2}="${escapeAttr(v2)}">` : `<meta ${k1}="${v1}" ${k2}="${escapeAttr(v2)}">`;
+  return tag === "link" ? `<link ${k1}="${v1}" ${k2}="${escapeHtml(v2)}">` : `<meta ${k1}="${v1}" ${k2}="${escapeHtml(v2)}">`;
 }
 
 function pageNavHtml(prev, next, currentOutRel) {
@@ -566,14 +566,10 @@ function navTitle(page) {
 
 function hrefToOutRel(targetOutRel, currentOutRel) {
   const currentDir = path.posix.dirname(currentOutRel);
-  if (targetOutRel.endsWith("/index.html")) {
-    const targetDir = targetOutRel.slice(0, -"index.html".length);
-    const rel = path.posix.relative(currentDir, targetDir || ".") || ".";
-    return rel.endsWith("/") ? rel : `${rel}/`;
-  }
-  if (targetOutRel === "index.html") {
-    const rel = path.posix.relative(currentDir, ".") || ".";
-    return rel.endsWith("/") ? rel : `${rel}/`;
+  if (targetOutRel === "index.html" || targetOutRel.endsWith("/index.html")) {
+    const targetDir = path.posix.dirname(targetOutRel);
+    const rel = path.posix.relative(currentDir, targetDir) || ".";
+    return `${rel}/`;
   }
   return path.posix.relative(currentDir, targetOutRel) || path.posix.basename(targetOutRel);
 }
@@ -594,10 +590,6 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
 
-function escapeAttr(value) {
-  return escapeHtml(value);
-}
-
 function highlightCode(code, lang) {
   const language = (lang || "text").toLowerCase();
   if (language === "bash" || language === "sh" || language === "shell" || language === "zsh" || language === "console") {
@@ -607,7 +599,6 @@ function highlightCode(code, lang) {
   if (language === "ts" || language === "typescript" || language === "js" || language === "javascript" || language === "tsx" || language === "jsx") {
     return highlightJs(code);
   }
-  if (language === "html" || language === "xml") return escapeHtml(code);
   if (language === "yaml" || language === "yml") return highlightYaml(code);
   return escapeHtml(code);
 }
@@ -652,19 +643,13 @@ function highlightShell(code) {
 }
 
 function highlightShellLine(line) {
-  const stash = [];
-  const stashAdd = (match, cls) => {
-    const idx = stash.length;
-    stash.push(`<span class="${cls}">${escapeHtml(match)}</span>`);
-    return stashToken(idx);
-  };
-  let working = line;
-  working = working.replace(/(?:'[^']*'|"[^"]*")/g, (m) => stashAdd(m, "hl-s"));
-  working = working.replace(/\s#.*$/g, (m) => stashAdd(m, "hl-c"));
-  working = working.replace(/(^|\s)(--?[A-Za-z][A-Za-z0-9-]*)/g, (_, lead, flag) => `${escapeHtml(lead)}${stashAdd(flag, "hl-f")}`);
-  working = working.replace(/\b(npm|npx|pnpm|yarn|node|git|gh|emcc|emconfigure|emmake|emsdk|curl|wget|jq|cd|export|cat|ls|mv|cp|rm|mkdir|make|tar|sh|bash)\b/g, (m) => stashAdd(m, "hl-cmd"));
-  working = working.replace(/\b(\d+(?:\.\d+)?)\b/g, (m) => stashAdd(m, "hl-n"));
-  return restoreStashTokens(escapeHtml(working), stash);
+  return withStash(line, [
+    [/(?:'[^']*'|"[^"]*")/g, "hl-s"],
+    [/\s#.*$/g, "hl-c"],
+    [/(?<!\S)--?[A-Za-z][A-Za-z0-9-]*/g, "hl-f"],
+    [/\b(npm|npx|pnpm|yarn|node|git|gh|emcc|emconfigure|emmake|emsdk|curl|wget|jq|cd|export|cat|ls|mv|cp|rm|mkdir|make|tar|sh|bash)\b/g, "hl-cmd"],
+    [/\b(\d+(?:\.\d+)?)\b/g, "hl-n"],
+  ]);
 }
 
 function highlightJson(code) {
