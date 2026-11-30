@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Select the GitHub Pages artifact from the current workflow attempt when retrying a documentation deployment.
+- Retry GitHub Pages deployments using the site artifact from the successful build. A full rebuild uploads a new artifact for that attempt.
 
 - Keep `encoder.application` in sync with successful raw application changes.
 
