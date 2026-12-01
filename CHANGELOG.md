@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report silent capture in the browser tone example when the decoded packets contain no audible signal.
+
 - Retry GitHub Pages deployments using the site artifact from the successful build. A full rebuild uploads a new artifact for that attempt.
 
 - Keep `encoder.application` in sync with successful raw application changes.

@@ -20,6 +20,7 @@
     let source;
     let capture;
     let packets = 0;
+    let heardTone = false;
     let started = false;
     let closing;
     const cleanup = () => closing ??= (async () => {
@@ -47,7 +48,9 @@
           if (data.type === "packet") {
             const pcm = decoder.decodeFloat(data.packet);
             if (pcm.length !== 960) throw new Error("Unexpected decoded frame length");
-            status.textContent = `Decoded ${++packets} packets`;
+            heardTone ||= pcm.some(sample => Math.abs(sample) > 0.01);
+            if (++packets === 5 && !heardTone) throw new Error("Decoded only silence from the test tone");
+            status.textContent = `Decoded ${packets} packets`;
             if (packets === 5) void cleanup();
           }
         } catch (error) {
