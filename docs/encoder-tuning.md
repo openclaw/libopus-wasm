@@ -101,8 +101,8 @@ import { Bandwidth } from "libopus-wasm";
 encoder.setMaxBandwidth(Bandwidth.Wideband); // up to 8 kHz audio bandwidth
 ```
 
-`Bandwidth` ranges from `Narrowband` (1) through `Mediumband`, `Wideband`,
-`Superwideband`, to `Fullband` (5).
+The `Bandwidth` constants are `Narrowband` (1101), `Mediumband` (1102),
+`Wideband` (1103), `Superwideband` (1104), and `Fullband` (1105).
 
 ## DTX
 
