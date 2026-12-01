@@ -59,7 +59,8 @@ export class OpusEncoder {
   encode(buf: Buffer | Uint8Array): Buffer {
     const encoder = this.#requireCodec(this.#encoder);
     const frameSize = inferFrameSize(buf.byteLength, this.channels);
-    return Buffer.from(encoder.encode(buf, { frameSize }));
+    const packet = encoder.encode(buf, { frameSize });
+    return Buffer.from(packet.buffer, packet.byteOffset, packet.byteLength);
   }
 
   decode(buf: Buffer | Uint8Array): Buffer {
