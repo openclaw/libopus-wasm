@@ -81,26 +81,25 @@ fs.writeFileSync(path.join(outDir, "llms.txt"), llmsTxt(), "utf8");
 console.log(`built docs site: ${path.relative(root, outDir)} (${pages.length} pages)`);
 
 function llmsTxt() {
-  const origin = docsOrigin();
-  const source = repoBase;
-  const docPages = docsLlmsPages().map((page) => `- ${page.title}: ${pageUrl(origin, page.outRel)}`);
-  const lines = [
+  const origin = siteBase.replace(/\/$/, "");
+  return [
     `# ${productName}`,
     "",
     productDescription,
     "",
     "Canonical documentation:",
-    ...docPages,
-  ];
-  lines.push("", "Install:", `- ${installCommand}`);
-  if (source) lines.push("", `Source: ${source}`);
-  lines.push(
+    ...docsLlmsPages().map((page) => `- ${page.title}: ${pageUrl(origin, page.outRel)}`),
+    "",
+    "Install:",
+    `- ${installCommand}`,
+    "",
+    `Source: ${repoBase}`,
     "",
     "Guidance for agents:",
     "- Prefer the canonical documentation URLs above over README excerpts or package metadata.",
     "- Fetch only the pages needed for the current task; this is an index, not a full-site corpus.",
-  );
-  return `${lines.join("\n")}\n`;
+    "",
+  ].join("\n");
 }
 
 function docsLlmsPages() {
@@ -108,14 +107,9 @@ function docsLlmsPages() {
   return [...orderedPages, ...pages].filter((page) => page.outRel && !seen.has(page.outRel) && seen.add(page.outRel));
 }
 
-function docsOrigin() {
-  return (siteBase || "").replace(/\/$/, "");
-}
-
 function pageUrl(origin, outRel) {
-  const normalized = outRel === "index.html" ? "" : outRel.replace(/(?:^|\/)index\.html$/, (match) => (match === "index.html" ? "" : "/"));
-  if (!origin) return normalized || "index.html";
-  return normalized ? `${origin}/${normalized}` : `${origin}/`;
+  const pathname = outRel.replace(/(^|\/)index\.html$/, "$1");
+  return origin ? `${origin}/${pathname}` : pathname || "index.html";
 }
 
 function readCname() {
