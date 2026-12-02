@@ -224,29 +224,11 @@ function markdownToHtml(markdown, currentRel, context) {
     html.push(`<blockquote>${inner}</blockquote>`);
     blockquote = [];
   };
-  const splitRow = (line) => {
-    let trimmed = line.trim();
-    if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
-    if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) trimmed = trimmed.slice(0, -1);
-    const cells = [];
-    let current = "";
-    for (let idx = 0; idx < trimmed.length; idx++) {
-      const char = trimmed[idx];
-      if (char === "\\" && trimmed[idx + 1] === "|") {
-        current += "\\|";
-        idx += 1;
-        continue;
-      }
-      if (char === "|") {
-        cells.push(current.trim().replace(/\\\|/g, "|"));
-        current = "";
-        continue;
-      }
-      current += char;
-    }
-    cells.push(current.trim().replace(/\\\|/g, "|"));
-    return cells;
-  };
+  const splitRow = (line) => line.trim()
+    .replace(/^\|/, "")
+    .replace(/(?<!\\)\|$/, "")
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replace(/\\\|/g, "|"));
   const isDivider = (line) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line);
 
   for (let i = 0; i < lines.length; i++) {
@@ -320,8 +302,11 @@ function markdownToHtml(markdown, currentRel, context) {
         i += 1;
         rows.push(splitRow(lines[i]));
       }
-      const th = header.map((c, idx) => `<th${aligns[idx] ? ` style="text-align:${aligns[idx]}"` : ""}>${inline(c, currentRel).html}</th>`).join("");
-      const tb = rows.map((r) => `<tr>${r.map((c, idx) => `<td${aligns[idx] ? ` style="text-align:${aligns[idx]}"` : ""}>${inline(c, currentRel).html}</td>`).join("")}</tr>`).join("");
+      const cellsHtml = (cells, tag) => cells.map((c, idx) =>
+        `<${tag}${aligns[idx] ? ` style="text-align:${aligns[idx]}"` : ""}>${inline(c, currentRel).html}</${tag}>`
+      ).join("");
+      const th = cellsHtml(header, "th");
+      const tb = rows.map((row) => `<tr>${cellsHtml(row, "td")}</tr>`).join("");
       html.push(`<table><thead><tr>${th}</tr></thead><tbody>${tb}</tbody></table>`);
       continue;
     }
