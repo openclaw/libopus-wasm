@@ -327,10 +327,12 @@ describe("libopus-wasm", () => {
     const pcm = Buffer.from(makeSineFrame(960, 2).buffer);
 
     const packet = opus.encode(pcm);
+    using reference = await createDecoder({ channels: 2 });
+    const unscaled = reference.decode(packet);
+    opus.applyDecoderCTL(DecoderCtl.SetGain, 6 * 256); // Opus gain is in Q8 dB.
     const decoded = opus.decode(packet);
     opus.applyEncoderCTL(EncoderCtl.SetBandwidth, 1105);
     opus.applyEncoderCTL(EncoderCtl.SetForceChannels, 2);
-    opus.applyDecoderCTL(DecoderCtl.SetPhaseInversionDisabled, 1);
     opus.setBitrate(48_000);
     opus.setFEC(true);
     opus.setPLP(10);
@@ -338,6 +340,8 @@ describe("libopus-wasm", () => {
     expect(packet).toBeInstanceOf(Buffer);
     expect(decoded).toBeInstanceOf(Buffer);
     expect(decoded.byteLength).toBe(960 * 2 * 2);
+    const peak = Math.max(...unscaled);
+    expect(decoded.readInt16LE(unscaled.indexOf(peak) * 2) / peak).toBeCloseTo(10 ** (6 / 20), 2);
     expect(opus.getBitrate()).toBe(48_000);
   });
 
