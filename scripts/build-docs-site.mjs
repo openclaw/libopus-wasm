@@ -69,6 +69,8 @@ for (const page of pages) {
   fs.writeFileSync(pageOut, layout({ page, html: rendered.html, toc, prev, next, sectionName }), "utf8");
 }
 
+fs.writeFileSync(path.join(outDir, "site.css"), css(), "utf8");
+fs.writeFileSync(path.join(outDir, "site.js"), js(), "utf8");
 fs.writeFileSync(path.join(outDir, "favicon.svg"), faviconSvg(), "utf8");
 copyStaticAsset("social-card.svg");
 copyStaticAsset("social-card.png");
@@ -498,7 +500,7 @@ function layout({ page, html, toc, prev, next, sectionName }) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script>${preThemeScript()}</script>
-  <style>${css()}</style>
+  <link rel="stylesheet" href="${rootPrefix}site.css">
 </head>
 <body${home ? ' class="home"' : ""}>
   <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
@@ -524,7 +526,7 @@ function layout({ page, html, toc, prev, next, sectionName }) {
       </div>
     </main>
   </div>
-  <script>${js()}</script>
+  <script src="${rootPrefix}site.js"></script>
 </body>
 </html>`;
 }
@@ -703,7 +705,7 @@ function validateLinks(outputDir) {
   const failures = [];
   for (const file of filesWithExtension(outputDir, ".html")) {
     const html = fs.readFileSync(file, "utf8");
-    for (const match of html.matchAll(/href="([^"]+)"/g)) {
+    for (const match of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
       const href = match[1];
       if (/^(https?:|mailto:|tel:|javascript:)/.test(href)) continue;
       const [rawPath, anchor = ""] = href.split("#");
