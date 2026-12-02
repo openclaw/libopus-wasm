@@ -10,7 +10,7 @@ test("AudioWorklet capture blocks encode in a module Worker and decode on the ma
 });
 
 
-test("worker reset discards a partial capture frame", async ({ page }) => {
+test("worker reset clears codec history and discards a partial capture frame", async ({ page }) => {
   await page.goto("/examples/browser.html");
   const packets = await page.evaluate(async () => {
     const worker = new Worker("/examples/encode-worker.js", { type: "module" });
@@ -26,11 +26,11 @@ test("worker reset discards a partial capture frame", async ({ page }) => {
           if (data.type === "error") reject(new Error(data.message));
           else if (data.type === "packet") {
             packets.push(Array.from(data.packet));
-            if (packets.length === 2) resolve(packets);
+            if (packets.length === 3) resolve(packets.slice(1));
           }
         };
       });
-      worker.postMessage({ type: "pcm", samples: new Float32Array(128).fill(0.9) });
+      worker.postMessage({ type: "pcm", samples: new Float32Array(960 + 128).fill(0.9) });
       worker.postMessage({ type: "reset" });
       worker.postMessage({ type: "pcm", samples: new Float32Array(1920) });
       const moduleUrl = "/dist/index.js";
