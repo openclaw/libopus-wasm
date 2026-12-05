@@ -2,14 +2,15 @@
 
 ## Unreleased
 
-- Correct the numeric Opus bandwidth constants in the encoder tuning guide.
-- Report silent capture in the browser tone example when the decoded packets contain no audible signal.
-- Retry GitHub Pages deployments using the site artifact from the successful build. A full rebuild uploads a new artifact for that attempt.
+## 0.5.1 - 2026-12-05
+
+**Highlights:** Keep encoder application state accurate and reject empty batches on freed codecs, with clearer browser capture diagnostics.
 
 - Keep `encoder.application` in sync with successful raw application changes.
-
 - Empty PCM and packet batches now reject calls on a freed codec handle, matching single-frame operations.
-
+- Report silent capture in the browser tone example when the decoded packets contain no audible signal.
+- Correct the numeric Opus bandwidth constants in the encoder tuning guide.
+- Retry GitHub Pages deployments using the site artifact from the successful build. A full rebuild uploads a new artifact for that attempt.
 - Pin the reusable npm release workflow so retries find existing drafts and validate every release/asset listing page before writing.
 
 ## 0.5.0 - 2026-11-03
