@@ -27,7 +27,6 @@
   },
   "files": [
     "dist/*.d.ts",
-    "dist/*.d.ts.map",
     "dist/*.js",
     "dist/generated",
     "CHANGELOG.md",
