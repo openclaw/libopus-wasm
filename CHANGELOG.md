@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Omit declaration maps that point to unpublished TypeScript sources. Both entry points still ship their type declarations.
+
 ## 0.5.1 - 2026-12-05
 
 **Highlights:** Keep encoder application state accurate and reject empty batches on freed codecs, with clearer browser capture diagnostics.
