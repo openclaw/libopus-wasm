@@ -19,7 +19,7 @@ jobs:
         node:
           - 22.23.4
           - 24.22.1
-          - 26.12.1
+          - 26.15.1
     steps:
       - uses: actions/checkout@v7
 
