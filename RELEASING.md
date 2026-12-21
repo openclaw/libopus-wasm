@@ -25,7 +25,7 @@ For a no-publish rehearsal, dispatch `release.yml` on current `main` with a vers
 that already has a dated changelog section and `dry_run=true` (the default):
 
 ```sh
-gh workflow run release.yml --ref main -f version=0.5.1 -F dry_run=true
+gh workflow run release.yml --ref main -f version=0.5.2 -F dry_run=true
 ```
 
 The rehearsal exercises current protected main, even when the version already has
