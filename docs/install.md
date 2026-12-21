@@ -27,7 +27,7 @@ yarn add libopus-wasm
 | Import | Runtime | Use it for |
 | --- | --- | --- |
 | `libopus-wasm` | Browser + Node | The full encoder/decoder API. Browser-safe. |
-| `libopus-wasm/discordjs` | Node only | A drop-in for `@discordjs/opus`. Uses `Buffer`. |
+| `libopus-wasm/discordjs` | Node only | Async `@discordjs/opus`-style adapter using `Buffer`. |
 
 ```ts
 import { createEncoder, createDecoder } from "libopus-wasm";
@@ -61,10 +61,11 @@ import("libopus-wasm")
 
 ## TypeScript
 
-Types ship in the package; no `@types/*` install is needed. The structural
-handle types are exported as `OpusEncoderHandle` and `OpusDecoderHandle`, and
-all enums (`Application`, `Signal`, `Bitrate`, `Bandwidth`, `EncoderCtl`,
-`DecoderCtl`) are exported as both values and types.
+The package exports `OpusEncoderHandle` and `OpusDecoderHandle` types.
+`Application`, `Signal`, `Bitrate` and `Bandwidth` have both type and value
+exports. `EncoderCtl` and `DecoderCtl` are objects of request codes.
+Include `ESNext.Disposable` or a newer equivalent in your TypeScript libraries
+for `Symbol.dispose`. The Discord adapter also needs Node types for `Buffer`.
 
 ## Building from source
 

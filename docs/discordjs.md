@@ -1,14 +1,13 @@
 # discord.js compatibility
 
-`libopus-wasm/discordjs` exposes an `OpusEncoder` class that matches the method
-shape of [`@discordjs/opus`](https://github.com/discordjs/opus). It lets you
-swap a native addon for a WASM build without a node-gyp toolchain, prebuilt
-binaries, or platform-specific install steps.
+`libopus-wasm/discordjs` provides a Node adapter for code using
+[`@discordjs/opus`](https://github.com/discordjs/opus). It accepts PCM bytes
+and returns Node buffers. Await initialization before calling codec methods.
 
 This entry point uses `node:buffer` and is **Node-only**. For browsers, use the
 main [`libopus-wasm`](api-reference.md) entry directly.
 
-## The one difference: it loads asynchronously
+## Asynchronous initialization
 
 `@discordjs/opus` builds its encoder synchronously in the constructor. WASM
 compiles asynchronously, so the adapter has to as well. There are two ways to
@@ -37,9 +36,8 @@ await opus.ready;
 opus.encode(pcmBuffer);
 ```
 
-If you call a method before initialization finishes, it throws rather than
-returning garbage. If initialization itself fails (for example, an unsupported
-sample rate), `ready` rejects and the synchronous methods throw an error whose
+Codec calls before initialization finishes throw. If initialization fails
+(for example, an unsupported sample rate), `ready` rejects and the methods throw an error whose
 `cause` is the original failure.
 
 If only one of the two underlying codecs initializes successfully, it is freed
@@ -47,8 +45,6 @@ before `ready` rejects. Calling `free()` while initialization is pending also
 releases any codecs that finish initializing later.
 
 ## API
-
-`OpusEncoder` mirrors the `@discordjs/opus` surface:
 
 | Member | Description |
 | --- | --- |
@@ -59,37 +55,34 @@ releases any codecs that finish initializing later.
 | `setBitrate(bitrate)` / `getBitrate()` | Bits per second. |
 | `setFEC(enabled)` | Toggle in-band FEC. |
 | `setPLP(percentage)` | Set expected packet-loss percentage (`0`–`100`). |
-| `applyEncoderCTL(ctl, value)` | Raw encoder CTL passthrough. |
-| `applyDecoderCTL(ctl, value)` | Raw decoder CTL passthrough. |
+| `applyEncoderCTL(ctl, value)` | Supported integer encoder setters. |
+| `applyDecoderCTL(ctl, value)` | Supported integer decoder setters. |
 | `free()` | Release the underlying encoder and decoder. |
 | `ready` | `Promise<void>` that resolves when the codec is usable. |
 
-`encode` infers the frame size from the buffer length and channel count, exactly
-like the native addon, so existing voice code that hands it 20 ms frames keeps
-working.
+`encode` infers frame size from the buffer length and channel count. Pass
+one complete frame of interleaved signed 16-bit PCM per call.
 
 ## Migrating
 
-```ts
-// Before
-import { OpusEncoder } from "@discordjs/opus";
-const opus = new OpusEncoder(48000, 2);
+Replace synchronous construction with the async factory. This example sets
+the bitrate and expected packet loss before encoding a 20 ms stereo frame.
 
-// After
+```ts
+import { EncoderCtl } from "libopus-wasm";
 import { OpusEncoder } from "libopus-wasm/discordjs";
-const opus = await OpusEncoder.create(48000, 2);
-```
 
-```ts
-const packet = opus.encode(frame);
-const pcm = opus.decode(packet);
+const opus = await OpusEncoder.create(48000, 2);
 opus.applyEncoderCTL(EncoderCtl.SetBitrate, 64000);
 opus.setFEC(true);
 opus.setPLP(10);
+const packet = opus.encode(Buffer.alloc(960 * 2 * 2));
+const pcm = opus.decode(packet);
+opus.free();
 ```
 
 The CTL codes are the same integers as `@discordjs/opus`; import the
-[`EncoderCtl` / `DecoderCtl`](ctl.md) enums from `libopus-wasm` for readable
+[`EncoderCtl` / `DecoderCtl`](ctl.md) constants from `libopus-wasm` for readable
 names.
 
 ## Prism pipelines

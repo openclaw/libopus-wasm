@@ -159,15 +159,13 @@ const MAX_I32 = 0x7fff_ffff;
 const DEFAULT_SAMPLE_RATE = 48_000 satisfies SampleRate;
 const DECODER_INTEGER_CTL_REQUESTS = new Set<number>(Object.values(DecoderCtl));
 const ENCODER_INTEGER_CTL_REQUESTS = new Set<number>(Object.values(EncoderCtl));
-const ENCODE_FRAME_DURATIONS_MS = [2.5, 5, 10, 20, 40, 60] as const;
+const ENCODE_FRAME_DURATIONS_MS: readonly number[] = [2.5, 5, 10, 20, 40, 60];
 const VALID_SAMPLE_RATES: readonly SampleRate[] = [8000, 12000, 16000, 24000, 48000];
 
 type LibopusModule = Awaited<ReturnType<typeof createLibopusModule>>;
 let modulePromise: Promise<LibopusModule> | undefined;
 
-export async function loadLibopus(): Promise<{
-  version: string;
-}> {
+export async function loadLibopus(): Promise<{ version: string }> {
   const module = await getModule();
   return { version: module.UTF8ToString(module._opus_get_version_string()) };
 }
@@ -179,15 +177,14 @@ export async function createEncoder(options: EncoderOptions = {}): Promise<OpusE
 
 export async function createDecoder(options: DecoderOptions = {}): Promise<OpusDecoderHandle> {
   const module = await getModule();
-  return new WasmOpusDecoder(module, normalizeDecoderOptions(options));
+  return new WasmOpusDecoder(module, options);
 }
 
 export async function getPacketInfo(
   packet: Uint8Array,
   options: PacketInfoOptions = {},
 ): Promise<OpusPacketInfo> {
-  const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
-  validateCodecOptions({ channels: DEFAULT_CHANNELS, sampleRate });
+  const sampleRate = normalizeSampleRate(options.sampleRate);
   if (packet.byteLength === 0) {
     throw new RangeError("packet must not be empty");
   }
@@ -195,16 +192,20 @@ export async function getPacketInfo(
   const packetPtr = checkedMalloc(module, packet.byteLength);
   try {
     module.HEAPU8.set(packet, packetPtr);
-    const samples = checkOpusResult(module, module._oc_packet_validate_decode(packetPtr, packet.byteLength, sampleRate), "getPacketInfo");
+    const samples = checkOpusResult(
+      module,
+      module._oc_packet_validate_decode(packetPtr, packet.byteLength, sampleRate),
+      "getPacketInfo",
+    );
     const samplesPerFrame = module._opus_packet_get_samples_per_frame(packetPtr, sampleRate);
     const channels = module._opus_packet_get_nb_channels(packetPtr);
     if (channels !== 1 && channels !== 2) {
       throw new OpusError(channels, `libopus getPacketInfo failed (${channels}): invalid channel count`);
     }
     const bandwidth = checkOpusResult(module, module._opus_packet_get_bandwidth(packetPtr), "getPacketInfo");
-    validateBandwidth(bandwidth as Bandwidth, "packet bandwidth");
+    validateBandwidth(bandwidth, "packet bandwidth");
     return {
-      bandwidth: bandwidth as Bandwidth,
+      bandwidth,
       channels,
       durationMs: (samples / sampleRate) * 1000,
       frames: samples / samplesPerFrame,
@@ -248,7 +249,6 @@ class WasmOpusEncoder implements OpusEncoderHandle {
   readonly channels: ChannelCount;
   readonly frameSize: number;
   readonly sampleRate: SampleRate;
-  #freed = false;
   #module: LibopusModule;
   #packet: WasmBuffer;
   #pcm: WasmBuffer;
@@ -299,7 +299,9 @@ class WasmOpusEncoder implements OpusEncoderHandle {
     this.#assertLive();
     const frameSize = options.frameSize ?? this.frameSize;
     validateEncodeFrameSize(frameSize, this.sampleRate);
-    const input = float ? (pcm as Float32Array) : toUint8Array(pcm as Int16Array | Uint8Array);
+    const input = float || pcm instanceof Uint8Array
+      ? pcm
+      : new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
     const expectedSamples = frameSize * this.channels;
     if (float) {
       if (input.length !== expectedSamples) {
@@ -351,11 +353,7 @@ class WasmOpusEncoder implements OpusEncoderHandle {
 
   encoderCtl(request: number, value: number): void {
     this.#assertLive();
-    validateInteger(request, "request");
-    validateIntegerRange(value, MIN_I32, MAX_I32, "value");
-    if (!ENCODER_INTEGER_CTL_REQUESTS.has(request)) {
-      throw new RangeError("encoderCtl only supports integer setter requests");
-    }
+    validateCtl("encoderCtl", request, value);
     checkOpusResult(this.#module, this.#module._oc_encoder_ctl(this.#ptr, request, value), "encoderCtl");
     if (request === EncoderCtl.SetApplication && isApplication(value)) {
       this.application = value;
@@ -406,9 +404,7 @@ class WasmOpusEncoder implements OpusEncoderHandle {
   }
 
   setSignal(signal: Signal): void {
-    if (!Object.values(Signal).includes(signal)) {
-      throw new RangeError("signal must be Signal.Auto, Signal.Voice, or Signal.Music");
-    }
+    validateSignal(signal);
     this.encoderCtl(EncoderCtl.SetSignal, signal);
   }
 
@@ -426,13 +422,11 @@ class WasmOpusEncoder implements OpusEncoderHandle {
   }
 
   free(): void {
-    if (this.#freed) {
-      return;
-    }
+    if (!this.#ptr) return;
     this.#packet.free();
     this.#pcm.free();
     this.#module._opus_encoder_destroy(this.#ptr);
-    this.#freed = true;
+    this.#ptr = 0;
   }
 
   [Symbol.dispose](): void {
@@ -440,7 +434,7 @@ class WasmOpusEncoder implements OpusEncoderHandle {
   }
 
   #assertLive(): void {
-    if (this.#freed) {
+    if (!this.#ptr) {
       throw new Error("OpusEncoder has been freed");
     }
   }
@@ -450,21 +444,22 @@ class WasmOpusDecoder implements OpusDecoderHandle {
   readonly channels: ChannelCount;
   readonly maxFrameSize: number;
   readonly sampleRate: SampleRate;
-  #freed = false;
   #module: LibopusModule;
   #packet: WasmBuffer;
   #pcm: WasmBuffer;
   #ptr: number;
 
-  constructor(module: LibopusModule, options: ReturnType<typeof normalizeDecoderOptions>) {
+  constructor(module: LibopusModule, options: DecoderOptions) {
+    const { channels, sampleRate } = normalizeCodecOptions(options);
+    this.channels = channels;
+    this.sampleRate = sampleRate;
+    this.maxFrameSize = options.maxFrameSize ?? samplesForDuration(sampleRate, MAX_PACKET_DURATION_MS);
+    validateDecodeCapacity(this.maxFrameSize, sampleRate);
     this.#module = module;
     this.#packet = new WasmBuffer(module);
     this.#pcm = new WasmBuffer(module);
-    this.channels = options.channels;
-    this.maxFrameSize = options.maxFrameSize;
-    this.sampleRate = options.sampleRate;
     this.#ptr = createCodecHandle(module, "createDecoder", (errorPtr) =>
-      module._opus_decoder_create(options.sampleRate, options.channels, errorPtr),
+      module._opus_decoder_create(sampleRate, channels, errorPtr),
     );
   }
 
@@ -480,9 +475,29 @@ class WasmOpusDecoder implements OpusDecoderHandle {
   #decode(packet: Uint8Array | null, options: DecodeOptions, float: true): Float32Array;
   #decode(packet: Uint8Array | null, options: DecodeOptions, float: boolean): Int16Array | Float32Array {
     this.#assertLive();
-    const frameSize = this.#resolveDecodeFrameSize(packet, options);
+    const { decodeFec } = options;
+    let frameSize: number;
+    if (packet === null || decodeFec) {
+      frameSize = options.frameSize ?? options.maxFrameSize
+        ?? samplesForDuration(this.sampleRate, DEFAULT_FRAME_DURATION_MS);
+      validatePlcFrameSize(frameSize, this.sampleRate);
+    } else {
+      frameSize = options.maxFrameSize ?? this.maxFrameSize;
+      validateDecodeCapacity(frameSize, this.sampleRate);
+    }
+    if (packet === null && decodeFec) {
+      throw new RangeError("decodeFec requires a packet");
+    }
+    if (packet?.byteLength === 0) {
+      throw new RangeError("packet must not be empty; use null or decodePacketLoss() for PLC");
+    }
+
     const pcmPtr = this.#pcm.ensure(frameSize * this.channels * (float ? 4 : 2));
-    const { packetLength, packetPtr } = this.#copyPacket(packet, options.decodeFec);
+    let packetPtr = 0;
+    if (packet !== null) {
+      packetPtr = this.#packet.ensure(packet.byteLength);
+      this.#module.HEAPU8.set(packet, packetPtr);
+    }
     const operation = packet === null
       ? (float ? "decodePacketLossFloat" : "decodePacketLoss")
       : (float ? "decodeFloat" : "decode");
@@ -491,10 +506,10 @@ class WasmOpusDecoder implements OpusDecoderHandle {
       this.#module[float ? "_opus_decode_float" : "_opus_decode"](
         this.#ptr,
         packetPtr,
-        packetLength,
+        packet?.byteLength ?? 0,
         pcmPtr,
         frameSize,
-        options.decodeFec ? 1 : 0,
+        decodeFec ? 1 : 0,
       ),
       operation,
     );
@@ -525,11 +540,7 @@ class WasmOpusDecoder implements OpusDecoderHandle {
 
   decoderCtl(request: number, value: number): void {
     this.#assertLive();
-    validateInteger(request, "request");
-    validateIntegerRange(value, MIN_I32, MAX_I32, "value");
-    if (!DECODER_INTEGER_CTL_REQUESTS.has(request)) {
-      throw new RangeError("decoderCtl only supports integer setter requests");
-    }
+    validateCtl("decoderCtl", request, value);
     checkOpusResult(this.#module, this.#module._oc_decoder_ctl(this.#ptr, request, value), "decoderCtl");
   }
 
@@ -539,13 +550,11 @@ class WasmOpusDecoder implements OpusDecoderHandle {
   }
 
   free(): void {
-    if (this.#freed) {
-      return;
-    }
+    if (!this.#ptr) return;
     this.#packet.free();
     this.#pcm.free();
     this.#module._opus_decoder_destroy(this.#ptr);
-    this.#freed = true;
+    this.#ptr = 0;
   }
 
   [Symbol.dispose](): void {
@@ -553,36 +562,9 @@ class WasmOpusDecoder implements OpusDecoderHandle {
   }
 
   #assertLive(): void {
-    if (this.#freed) {
+    if (!this.#ptr) {
       throw new Error("OpusDecoder has been freed");
     }
-  }
-
-  #copyPacket(packet: Uint8Array | null, decodeFec: boolean | undefined): { packetLength: number; packetPtr: number } {
-    if (packet === null) {
-      if (decodeFec) {
-        throw new RangeError("decodeFec requires a packet");
-      }
-      return { packetLength: 0, packetPtr: 0 };
-    }
-    if (packet.byteLength === 0) {
-      throw new RangeError("packet must not be empty; use null or decodePacketLoss() for PLC");
-    }
-    const packetPtr = this.#packet.ensure(packet.byteLength);
-    this.#module.HEAPU8.set(packet, packetPtr);
-    return { packetLength: packet.byteLength, packetPtr };
-  }
-
-  #resolveDecodeFrameSize(packet: Uint8Array | null, options: DecodeOptions): number {
-    const frameSize = packet === null || options.decodeFec
-      ? (options.frameSize ?? options.maxFrameSize ?? samplesForDuration(this.sampleRate, DEFAULT_FRAME_DURATION_MS))
-      : (options.maxFrameSize ?? this.maxFrameSize);
-    if (packet === null || options.decodeFec) {
-      validatePlcFrameSize(frameSize, this.sampleRate, "frameSize");
-      return frameSize;
-    }
-    validateDecodeCapacity(frameSize, this.sampleRate, "maxFrameSize");
-    return frameSize;
   }
 }
 
@@ -616,16 +598,9 @@ export function isOpusError(error: unknown): error is OpusError {
   if (error instanceof OpusError) {
     return true;
   }
-  const candidate = error as {
-    code?: unknown;
-    codeName?: unknown;
-    message?: unknown;
-    name?: unknown;
-    operation?: unknown;
-  };
+  if (error === null || typeof error !== "object") return false;
+  const candidate = error as Partial<OpusError>;
   return (
-    Boolean(error) &&
-    typeof error === "object" &&
     candidate.name === "OpusError" &&
     typeof candidate.message === "string" &&
     typeof candidate.code === "number" &&
@@ -634,9 +609,9 @@ export function isOpusError(error: unknown): error is OpusError {
   );
 }
 
-async function getModule(): Promise<LibopusModule> {
+function getModule(): Promise<LibopusModule> {
   modulePromise ??= createLibopusModule();
-  return await modulePromise;
+  return modulePromise;
 }
 
 function resolveOpusErrorCodeName(code: number): OpusErrorCodeName | undefined {
@@ -660,20 +635,12 @@ function checkOpusResult(module: LibopusModule, code: number, operation: string)
   return code;
 }
 
-function toUint8Array(input: Int16Array | Uint8Array): Uint8Array {
-  return input instanceof Uint8Array
-    ? input
-    : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-}
-
 function isApplication(value: number): value is Application {
   return Object.values(Application).some((mode) => mode === value);
 }
 
 function normalizeEncoderOptions(options: EncoderOptions) {
-  const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
-  const channels = options.channels ?? DEFAULT_CHANNELS;
-  validateCodecOptions({ channels, sampleRate });
+  const { sampleRate, channels } = normalizeCodecOptions(options);
   const application = options.application ?? Application.Audio;
   if (!isApplication(application)) {
     throw new RangeError("application must be Application.Voip, Application.Audio, or Application.RestrictedLowDelay");
@@ -688,9 +655,7 @@ function normalizeEncoderOptions(options: EncoderOptions) {
   const packetLossPercent = options.packetLossPercent ?? 0;
   validateIntegerRange(packetLossPercent, 0, 100, "packetLossPercent");
   const signal = options.signal ?? Signal.Auto;
-  if (!Object.values(Signal).includes(signal)) {
-    throw new RangeError("signal must be Signal.Auto, Signal.Voice, or Signal.Music");
-  }
+  validateSignal(signal);
   return {
     application,
     bitrate: normalizeBitrate(options.bitrate ?? 64_000),
@@ -708,26 +673,25 @@ function normalizeEncoderOptions(options: EncoderOptions) {
   };
 }
 
-function normalizeDecoderOptions(options: DecoderOptions) {
-  const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
-  const channels = options.channels ?? DEFAULT_CHANNELS;
-  validateCodecOptions({ channels, sampleRate });
-  const maxFrameSize = options.maxFrameSize ?? samplesForDuration(sampleRate, MAX_PACKET_DURATION_MS);
-  validateDecodeCapacity(maxFrameSize, sampleRate, "maxFrameSize");
-  return { channels, maxFrameSize, sampleRate };
-}
-
 function samplesForDuration(sampleRate: SampleRate, durationMs: number): number {
   return (sampleRate / 1000) * durationMs;
 }
 
-function validateCodecOptions(options: Required<CodecOptions>): void {
-  if (!VALID_SAMPLE_RATES.includes(options.sampleRate)) {
+function normalizeSampleRate(rate: SampleRate | undefined): SampleRate {
+  const sampleRate = rate ?? DEFAULT_SAMPLE_RATE;
+  if (!VALID_SAMPLE_RATES.includes(sampleRate)) {
     throw new RangeError("sampleRate must be 8000, 12000, 16000, 24000, or 48000");
   }
-  if (options.channels !== 1 && options.channels !== 2) {
+  return sampleRate;
+}
+
+function normalizeCodecOptions(options: CodecOptions) {
+  const sampleRate = normalizeSampleRate(options.sampleRate);
+  const channels = options.channels ?? DEFAULT_CHANNELS;
+  if (channels !== 1 && channels !== 2) {
     throw new RangeError("channels must be 1 or 2");
   }
+  return { sampleRate, channels };
 }
 
 function normalizeBitrate(bitrate: Bitrate): number {
@@ -744,8 +708,14 @@ function normalizeBitrate(bitrate: Bitrate): number {
   return bitrate;
 }
 
-function validateBandwidth(bandwidth: Bandwidth, name: string): void {
-  if (!Object.values(Bandwidth).includes(bandwidth)) {
+function validateSignal(signal: Signal): void {
+  if (!Object.values(Signal).includes(signal)) {
+    throw new RangeError("signal must be Signal.Auto, Signal.Voice, or Signal.Music");
+  }
+}
+
+function validateBandwidth(bandwidth: number, name: string): asserts bandwidth is Bandwidth {
+  if (!Object.values(Bandwidth).some((value) => value === bandwidth)) {
     throw new RangeError(
       `${name} must be Bandwidth.Narrowband, Bandwidth.Mediumband, Bandwidth.Wideband, Bandwidth.Superwideband, or Bandwidth.Fullband`,
     );
@@ -753,20 +723,20 @@ function validateBandwidth(bandwidth: Bandwidth, name: string): void {
 }
 
 function validateEncodeFrameSize(frameSize: number, sampleRate: SampleRate): void {
-  const validFrameSizes = ENCODE_FRAME_DURATIONS_MS.map((durationMs) => samplesForDuration(sampleRate, durationMs));
-  if (!Number.isInteger(frameSize) || !validFrameSizes.includes(frameSize)) {
+  if (!Number.isInteger(frameSize) || !ENCODE_FRAME_DURATIONS_MS.includes(frameSize / (sampleRate / 1000))) {
+    const validFrameSizes = ENCODE_FRAME_DURATIONS_MS.map((ms) => samplesForDuration(sampleRate, ms));
     throw new RangeError(`frameSize must be one of ${validFrameSizes.join(", ")} samples at ${sampleRate} Hz`);
   }
 }
 
-function validateDecodeCapacity(frameSize: number, sampleRate: SampleRate, name: string): void {
+function validateDecodeCapacity(frameSize: number, sampleRate: SampleRate): void {
   const maxFrameSize = samplesForDuration(sampleRate, MAX_PACKET_DURATION_MS);
   if (!Number.isInteger(frameSize) || frameSize <= 0 || frameSize > maxFrameSize) {
-    throw new RangeError(`${name} must be an integer from 1 to ${maxFrameSize} samples at ${sampleRate} Hz`);
+    throw new RangeError(`maxFrameSize must be an integer from 1 to ${maxFrameSize} samples at ${sampleRate} Hz`);
   }
 }
 
-function validatePlcFrameSize(frameSize: number, sampleRate: SampleRate, name: string): void {
+function validatePlcFrameSize(frameSize: number, sampleRate: SampleRate): void {
   const minFrameSize = samplesForDuration(sampleRate, 2.5);
   const maxFrameSize = samplesForDuration(sampleRate, MAX_PACKET_DURATION_MS);
   if (
@@ -776,14 +746,19 @@ function validatePlcFrameSize(frameSize: number, sampleRate: SampleRate, name: s
     frameSize % minFrameSize !== 0
   ) {
     throw new RangeError(
-      `${name} must be a multiple of ${minFrameSize} samples from ${minFrameSize} to ${maxFrameSize} at ${sampleRate} Hz`,
+      `frameSize must be a multiple of ${minFrameSize} samples from ${minFrameSize} to ${maxFrameSize} at ${sampleRate} Hz`,
     );
   }
 }
 
-function validateInteger(value: number, name: string): void {
-  if (!Number.isInteger(value)) {
-    throw new RangeError(`${name} must be an integer`);
+function validateCtl(operation: "encoderCtl" | "decoderCtl", request: number, value: number): void {
+  if (!Number.isInteger(request)) {
+    throw new RangeError("request must be an integer");
+  }
+  validateIntegerRange(value, MIN_I32, MAX_I32, "value");
+  const supported = operation === "encoderCtl" ? ENCODER_INTEGER_CTL_REQUESTS : DECODER_INTEGER_CTL_REQUESTS;
+  if (!supported.has(request)) {
+    throw new RangeError(`${operation} only supports integer setter requests`);
   }
 }
 

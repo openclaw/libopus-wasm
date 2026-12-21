@@ -14,40 +14,21 @@ export class OpusEncoder {
   constructor(rate = 48_000, channels = 2) {
     this.rate = rate;
     this.channels = channels;
-    this.ready = Promise.allSettled([
-      createEncoder({
-        channels: channels as ChannelCount,
-        sampleRate: rate as SampleRate,
-      }),
-      createDecoder({
-        channels: channels as ChannelCount,
-        sampleRate: rate as SampleRate,
-      }),
-    ]).then(([encoderResult, decoderResult]) => {
-      if (encoderResult.status === "rejected") {
-        if (decoderResult.status === "fulfilled") {
-          decoderResult.value.free();
-        }
-        throw encoderResult.reason;
-      }
-      const encoder = encoderResult.value;
-      if (decoderResult.status === "rejected") {
-        encoder.free();
-        throw decoderResult.reason;
-      }
-      const decoder = decoderResult.value;
-      if (this.#freed) {
-        encoder.free();
-        decoder.free();
+    const options = { channels: channels as ChannelCount, sampleRate: rate as SampleRate };
+    this.ready = Promise.allSettled([createEncoder(options), createDecoder(options)]).then(([encoder, decoder]) => {
+      if (!this.#freed && encoder.status === "fulfilled" && decoder.status === "fulfilled") {
+        this.#encoder = encoder.value;
+        this.#decoder = decoder.value;
         return;
       }
-      this.#encoder = encoder;
-      this.#decoder = decoder;
-    }).catch((error: unknown) => {
-      this.#initError = error;
-      throw error;
+      if (encoder.status === "fulfilled") encoder.value.free();
+      if (decoder.status === "fulfilled") decoder.value.free();
+      if (encoder.status === "rejected") throw encoder.reason;
+      if (decoder.status === "rejected") throw decoder.reason;
     });
-    this.ready.catch(() => undefined);
+    this.ready.catch((error: unknown) => {
+      this.#initError = error;
+    });
   }
 
   static async create(rate = 48_000, channels = 2): Promise<OpusEncoder> {

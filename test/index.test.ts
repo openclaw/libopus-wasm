@@ -121,34 +121,25 @@ describe("libopus-wasm", () => {
   it.each([120, 240, 480, 960, 1920, 2880])(
     "roundtrips %i-sample stereo frames without corrupting codec state",
     async (frameSize) => {
-      const encoder = await createEncoder({ frameSize });
-      const decoder = await createDecoder();
-      try {
-        const packet = encoder.encode(makeSineFrame(frameSize, 2));
-        const nextEncoder = await createEncoder();
-        const nextDecoder = await createDecoder();
-        try {
-          expect(nextDecoder.decode(nextEncoder.encode(makeSineFrame(960, 2)))).toHaveLength(1920);
-        } finally {
-          nextEncoder.free();
-          nextDecoder.free();
-        }
-
-        const floatPacket = encoder.encodeFloat(makeSineFloatFrame(frameSize, 2));
-
-        expect(decoder.decode(packet)).toHaveLength(frameSize * 2);
-        const decodedFloat = decoder.decodeFloat(floatPacket);
-        expect(decodedFloat).toBeInstanceOf(Float32Array);
-        expect(decodedFloat).toHaveLength(frameSize * 2);
-        expect(decoder.decodeFloatFrames([floatPacket])[0]).toHaveLength(frameSize * 2);
-        expect(await getPacketInfo(packet)).toMatchObject({ samples: frameSize });
-
-        const following = encoder.encode(makeSineFrame(960, 2), { frameSize: 960 });
-        expect(decoder.decode(following)).toHaveLength(1920);
-      } finally {
-        encoder.free();
-        decoder.free();
+      using encoder = await createEncoder({ frameSize });
+      using decoder = await createDecoder();
+      const packet = encoder.encode(makeSineFrame(frameSize, 2));
+      {
+        using nextEncoder = await createEncoder();
+        using nextDecoder = await createDecoder();
+        expect(nextDecoder.decode(nextEncoder.encode(makeSineFrame(960, 2)))).toHaveLength(1920);
       }
+
+      const floatPacket = encoder.encodeFloat(makeSineFloatFrame(frameSize, 2));
+      expect(decoder.decode(packet)).toHaveLength(frameSize * 2);
+      const decodedFloat = decoder.decodeFloat(floatPacket);
+      expect(decodedFloat).toBeInstanceOf(Float32Array);
+      expect(decodedFloat).toHaveLength(frameSize * 2);
+      expect(decoder.decodeFloatFrames([floatPacket])[0]).toHaveLength(frameSize * 2);
+      expect(await getPacketInfo(packet)).toMatchObject({ samples: frameSize });
+
+      const following = encoder.encode(makeSineFrame(960, 2), { frameSize: 960 });
+      expect(decoder.decode(following)).toHaveLength(1920);
     },
   );
 
@@ -277,12 +268,24 @@ describe("libopus-wasm", () => {
 
   it("rejects invalid frame sizes before touching wasm", async () => {
     using encoder = await createEncoder({ channels: 1, sampleRate: 8000 });
+    expect(() => encoder.encode(new Uint8Array(319))).toThrow(/319 bytes; expected 320/);
+    expect(() => encoder.encode(new Int16Array(161))).toThrow(/322 bytes; expected 320/);
     expect(() => encoder.encode(new Int16Array(0), { frameSize: 0 })).toThrow(RangeError);
     expect(() => encoder.encode(new Int16Array(5760), { frameSize: 5760 })).toThrow(
       /samples at 8000 Hz/,
     );
     expect(() => encoder.encode(makeSineFrame(160, 1), { maxPacketBytes: 0 })).toThrow(RangeError);
     expect(() => encoder.encodeFloat(new Float32Array(0), { frameSize: 160 })).toThrow(RangeError);
+  });
+
+  it("recognizes errors from other realms without requiring a known code", () => {
+    const error = new OpusError(-999, "unknown");
+    expect(error.codeName).toBeUndefined();
+    const copy = { name: error.name, code: error.code, message: error.message };
+    expect(isOpusError(copy)).toBe(true);
+    expect(isOpusError({ ...copy, codeName: 0 })).toBe(false);
+    expect(isOpusError({ ...copy, operation: null })).toBe(false);
+    expect(isOpusError(null)).toBe(false);
   });
 
   it("rejects invalid codec and tuning options", async () => {
@@ -303,23 +306,16 @@ describe("libopus-wasm", () => {
   });
 
   it("validates decode capacity and freed decoders", async () => {
-    const encoder = await createEncoder();
-    const decoder = await createDecoder();
-    try {
-      const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
-
-      expect(() => decoder.decode(packet, { maxFrameSize: 0 })).toThrow(RangeError);
-      expect(() => decoder.decode(null, { frameSize: 119 })).toThrow(RangeError);
-      expect(() => decoder.decoderCtl(DecoderCtl.SetGain + 0.5, 0)).toThrow(RangeError);
-      expect(() => decoder.decoderCtl(DecoderCtl.SetGain, 0.5)).toThrow(RangeError);
-
-      decoder[Symbol.dispose]();
-      decoder.free();
-      expect(() => decoder.decode(packet)).toThrow(/freed/);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+    using encoder = await createEncoder();
+    using decoder = await createDecoder();
+    const packet = encoder.encode(makeSineFrame(encoder.frameSize, encoder.channels));
+    expect(() => decoder.decode(packet, { maxFrameSize: 0 })).toThrow(RangeError);
+    expect(() => decoder.decode(null, { frameSize: 119 })).toThrow(RangeError);
+    expect(() => decoder.decoderCtl(DecoderCtl.SetGain + 0.5, 0)).toThrow(RangeError);
+    expect(() => decoder.decoderCtl(DecoderCtl.SetGain, 0.5)).toThrow(RangeError);
+    decoder[Symbol.dispose]();
+    decoder.free();
+    expect(() => decoder.decode(packet)).toThrow(/freed/);
   });
 
   it("offers an async @discordjs/opus-compatible adapter", async () => {

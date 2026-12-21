@@ -1,9 +1,8 @@
 # Encoder tuning
 
-Opus exposes a lot of knobs. `libopus-wasm` surfaces the common ones as typed
-options and named setters, and the rest through a curated
-[CTL passthrough](ctl.md). Everything here can be set at construction time or
-changed later at runtime.
+Choose defaults at construction. Use the setters below or the supported
+[CTL requests](ctl.md) to change settings during a stream. Override frame
+size per call with `encode(pcm, { frameSize })`.
 
 ## Options at a glance
 

@@ -158,6 +158,16 @@ describe("codec initialization cleanup", () => {
     expect(lifecycle.decoders.size).toBe(0);
   });
 
+  it("releases both codecs when disposed before initialization succeeds", async () => {
+    const opus = new OpusEncoder();
+    opus.free();
+    await opus.ready;
+    expect(lifecycle.createCalls).toBe(2);
+    expect(lifecycle.encoders.size).toBe(0);
+    expect(lifecycle.decoders.size).toBe(0);
+    expect(() => opus.getBitrate()).toThrow(/not ready/);
+  });
+
   it.each([["encoder", createEncoder], ["decoder", createDecoder]] as const)(
     "rejects a failed error-buffer allocation before calling %s",
     async (_name, create) => {
@@ -180,21 +190,17 @@ describe("codec initialization cleanup", () => {
   });
 
   it.each(["pcm", "packet"] as const)("keeps encoder scratch usable after failed %s growth", async (buffer) => {
-    const encoder = await createEncoder();
-    const decoder = await createDecoder();
-    try {
-      const pcm = new Int16Array(encoder.frameSize * encoder.channels);
-      encoder.encode(pcm);
-      lifecycle.failNext = "malloc";
-      expect(() => buffer === "pcm"
-        ? encoder.encodeFloat(new Float32Array(pcm.length))
-        : encoder.encode(pcm, { maxPacketBytes: 8000 })).toThrow(/WASM malloc failed/);
-      expect(decoder.decode(encoder.encode(pcm))).toHaveLength(pcm.length);
-      expect(decoder.decode(encoder.encodeFloat(new Float32Array(pcm.length)))).toHaveLength(pcm.length);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+    using encoder = await createEncoder();
+    using decoder = await createDecoder();
+    const pcm = new Int16Array(encoder.frameSize * encoder.channels);
+    const floats = new Float32Array(pcm.length);
+    encoder.encode(pcm);
+    lifecycle.failNext = "malloc";
+    expect(() => buffer === "pcm"
+      ? encoder.encodeFloat(floats)
+      : encoder.encode(pcm, { maxPacketBytes: 8000 })).toThrow(/WASM malloc failed/);
+    expect(decoder.decode(encoder.encode(pcm))).toHaveLength(pcm.length);
+    expect(decoder.decode(encoder.encodeFloat(floats))).toHaveLength(pcm.length);
   });
 
   it.each(["encode", "encodeFloat"] as const)("preserves native %s errors and recovers", async (operation) => {
@@ -223,46 +229,55 @@ describe("codec initialization cleanup", () => {
   it.each([false, true])("bounds packet allocation and native capacity together (float=%s)", async (float) => {
     using encoder = await createEncoder({ channels: 1, frameSize: 2880 });
     lifecycle.mallocRequests = [];
-    const pcm = float ? new Float32Array(2880) : new Int16Array(2880);
     const options = { maxPacketBytes: 0x7fff_ffff };
-    const packet = float ? encoder.encodeFloat(pcm as Float32Array, options) : encoder.encode(pcm as Int16Array, options);
+    const packet = float
+      ? encoder.encodeFloat(new Float32Array(2880), options)
+      : encoder.encode(new Int16Array(2880), options);
     expect(packet.byteLength).toBeGreaterThan(0);
-    expect(lifecycle.mallocRequests).toEqual([pcm.byteLength, 7656]);
+    expect(lifecycle.mallocRequests).toEqual([2880 * (float ? 4 : 2), 7656]);
     expect(lifecycle.nativeCapacities).toEqual([7656]);
   });
 
   it("uses current heap views after allocation grows WASM memory", async () => {
-    const encoder = await createEncoder();
-    const decoder = await createDecoder();
-    try {
-      const pcm = new Int16Array(1920);
-      const packet = encoder.encode(pcm);
-      const retained = decoder.decode(packet);
-      const snapshot = retained.slice();
-      lifecycle.growOnNextMalloc = true;
-      const next = encoder.encodeFloat(new Float32Array(1920));
-      expect(lifecycle.heapGrew).toBe(true);
-      expect(decoder.decodeFloat(next)).toHaveLength(1920);
-      expect(retained).toEqual(snapshot);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+    using encoder = await createEncoder();
+    using decoder = await createDecoder();
+    const packet = encoder.encode(new Int16Array(1920));
+    const retained = decoder.decode(packet);
+    const snapshot = retained.slice();
+    lifecycle.growOnNextMalloc = true;
+    const next = encoder.encodeFloat(new Float32Array(1920));
+    expect(lifecycle.heapGrew).toBe(true);
+    expect(decoder.decodeFloat(next)).toHaveLength(1920);
+    expect(retained).toEqual(snapshot);
   });
 
-  it("keeps decoder scratch usable after failed PCM growth", async () => {
-    const encoder = await createEncoder();
-    const decoder = await createDecoder();
-    try {
-      const packet = encoder.encode(new Int16Array(encoder.frameSize * encoder.channels));
-      decoder.decode(packet);
+  it.each([
+    ["decode", new Uint8Array(), false],
+    ["decodeFloat", new Uint8Array(), false],
+    ["decode", null, true],
+    ["decodeFloat", null, true],
+  ] as const)(
+    "checks %s input %j (FEC=%s) before allocating scratch space",
+    async (operation, packet, decodeFec) => {
+      using decoder = await createDecoder();
+      lifecycle.mallocRequests = [];
       lifecycle.failNext = "malloc";
-      expect(() => decoder.decodeFloat(packet)).toThrow(/WASM malloc failed/);
-      expect(decoder.decode(packet)).toHaveLength(encoder.frameSize * encoder.channels);
-      expect(decoder.decodeFloat(packet)).toHaveLength(encoder.frameSize * encoder.channels);
-    } finally {
-      encoder.free();
-      decoder.free();
-    }
+      expect(() => decoder[operation](packet, { decodeFec })).toThrow(RangeError);
+      expect(lifecycle.mallocRequests).toEqual([]);
+      expect(() => decoder[operation](null)).toThrow(/WASM malloc failed/);
+      expect(decoder[operation](null)).toHaveLength(1920);
+    },
+  );
+
+  it("keeps decoder scratch usable after failed PCM growth", async () => {
+    using encoder = await createEncoder();
+    using decoder = await createDecoder();
+    const samples = encoder.frameSize * encoder.channels;
+    const packet = encoder.encode(new Int16Array(samples));
+    decoder.decode(packet);
+    lifecycle.failNext = "malloc";
+    expect(() => decoder.decodeFloat(packet)).toThrow(/WASM malloc failed/);
+    expect(decoder.decode(packet)).toHaveLength(samples);
+    expect(decoder.decodeFloat(packet)).toHaveLength(samples);
   });
 });

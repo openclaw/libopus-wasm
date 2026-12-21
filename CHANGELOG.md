@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reject empty packets and missing FEC packets before allocating decoder scratch space so allocation failures cannot mask the expected `RangeError`.
 - Omit declaration maps that point to unpublished TypeScript sources. Both entry points still ship their type declarations.
 
 ## 0.5.1 - 2026-12-05

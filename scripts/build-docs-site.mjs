@@ -15,7 +15,7 @@ const siteBase = cname ? `https://${cname}` : "";
 const productName = "libopus-wasm";
 const productTagline = "Opus audio for the web platform";
 const productDescription =
-  "Small, modern WebAssembly bindings for libopus raw-packet encode and decode — Discord/WebRTC-ready 48 kHz stereo defaults, Int16 and Float32 PCM, in-band FEC, packet-loss concealment, and a drop-in @discordjs/opus adapter, in browsers and Node.";
+  "Encode and decode raw Opus packets in a browser or Node. One ES module includes libopus and its WebAssembly binary, with no native build or second download.";
 const installCommand = "npm install libopus-wasm";
 
 const sections = [
@@ -31,11 +31,9 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const pages = filesWithExtension(docsDir, ".md").map((file) => {
   const rel = path.relative(docsDir, file).replaceAll(path.sep, "/");
-  const raw = fs.readFileSync(file, "utf8");
-  const { frontmatter, body } = parseFrontmatter(raw);
-  const cleaned = stripStrayDirectives(body);
-  const title = frontmatter.title || firstHeading(cleaned) || titleize(path.basename(rel, ".md"));
-  return { rel, title, outRel: outPath(rel, frontmatter), markdown: cleaned, frontmatter };
+  const { frontmatter, body } = parseFrontmatter(fs.readFileSync(file, "utf8"));
+  const title = frontmatter.title || firstHeading(body) || titleize(path.basename(rel, ".md"));
+  return { rel, title, outRel: outPath(rel, frontmatter), markdown: body, frontmatter };
 });
 
 const pageMap = new Map(pages.map((page) => [page.rel, page]));
@@ -60,7 +58,7 @@ const orderedPages = nav.flatMap((s) => s.pages);
 for (const page of pages) {
   const rendered = renderMarkdown(page.markdown, page.rel);
   const toc = renderToc(rendered.headings);
-  const idx = orderedPages.findIndex((p) => p.rel === page.rel);
+  const idx = orderedPages.indexOf(page);
   const prev = idx > 0 ? orderedPages[idx - 1] : null;
   const next = idx >= 0 && idx < orderedPages.length - 1 ? orderedPages[idx + 1] : null;
   const sectionName = sectionByRel.get(page.rel) || "Reference";
@@ -69,9 +67,9 @@ for (const page of pages) {
   fs.writeFileSync(pageOut, layout({ page, html: rendered.html, toc, prev, next, sectionName }), "utf8");
 }
 
-fs.writeFileSync(path.join(outDir, "site.css"), css(), "utf8");
-fs.writeFileSync(path.join(outDir, "site.js"), js(), "utf8");
-fs.writeFileSync(path.join(outDir, "favicon.svg"), faviconSvg(), "utf8");
+fs.writeFileSync(path.join(outDir, "site.css"), css);
+fs.writeFileSync(path.join(outDir, "site.js"), js);
+fs.writeFileSync(path.join(outDir, "favicon.svg"), faviconSvg);
 copyStaticAsset("social-card.svg");
 copyStaticAsset("social-card.png");
 fs.writeFileSync(path.join(outDir, ".nojekyll"), "", "utf8");
@@ -140,15 +138,6 @@ function parseFrontmatter(raw) {
   return { frontmatter: fm, body: raw.slice(match[0].length) };
 }
 
-function stripStrayDirectives(body) {
-  return body
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .filter((line) => !/^\s*\{:\s*[^}]*\}\s*$/.test(line))
-    .map((line) => line.replace(/\s*\{:\s*[^}]*\}\s*$/, ""))
-    .join("\n");
-}
-
 function normalizePermalink(value) {
   let v = value.trim();
   if (!v) return "/";
@@ -158,13 +147,9 @@ function normalizePermalink(value) {
 }
 
 function filesWithExtension(dir, extension) {
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .flatMap((entry) => {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) return filesWithExtension(full, extension);
-      return entry.name.endsWith(extension) ? [full] : [];
-    })
+  return fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(extension))
+    .map((entry) => path.join(entry.parentPath, entry.name))
     .sort();
 }
 
@@ -174,10 +159,7 @@ function outPath(rel, frontmatter = {}) {
     if (permalink === "/") return "index.html";
     return `${permalink.slice(1)}/index.html`;
   }
-  if (rel === "index.md") return "index.html";
-  if (rel === "README.md") return "index.html";
-  if (rel.endsWith("/README.md")) return rel.replace(/README\.md$/, "index.html");
-  return rel.replace(/\.md$/, ".html");
+  return rel.replace(/(^|\/)README\.md$/, "$1index.md").replace(/\.md$/, ".html");
 }
 
 function firstHeading(markdown) {
@@ -389,12 +371,8 @@ function isHomePage(page) {
 
 function homeHero(page) {
   const description = page.frontmatter.description || productDescription;
-  const installRel = pageMap.get("install.md")?.outRel
-    ? hrefToOutRel(pageMap.get("install.md").outRel, page.outRel)
-    : "install.html";
-  const quickstartRel = pageMap.get("quickstart.md")?.outRel
-    ? hrefToOutRel(pageMap.get("quickstart.md").outRel, page.outRel)
-    : "quickstart.html";
+  const installRel = rewriteHref("install.md", page.rel);
+  const quickstartRel = rewriteHref("quickstart.md", page.rel);
   const services = [
     "Browser & Node",
     "48 kHz stereo",
@@ -478,7 +456,7 @@ function layout({ page, html, toc, prev, next, sectionName }) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <script>${preThemeScript()}</script>
+  <script>${preThemeScript}</script>
   <link rel="stylesheet" href="${rootPrefix}site.css">
 </head>
 <body${home ? ' class="home"' : ""}>
@@ -492,7 +470,7 @@ function layout({ page, html, toc, prev, next, sectionName }) {
           <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span><strong>${escapeHtml(productName)}</strong><small>Opus codec for JS</small></span>
         </a>
-        ${themeToggleHtml()}
+        ${themeToggleHtml}
       </div>
       <label class="search"><span>Search</span><input id="doc-search" type="search" placeholder="encode, decode, fec"></label>
       <nav>${navHtml(page)}</nav>
@@ -531,14 +509,10 @@ function navHtml(currentPage) {
     .map((section) => `<section><h2>${escapeHtml(section.name)}</h2>${section.pages.map((page) => {
       const href = hrefToOutRel(page.outRel, currentPage.outRel);
       const active = page.rel === currentPage.rel ? " active" : "";
-      return `<a class="nav-link${active}" href="${href}">${escapeHtml(navTitle(page))}</a>`;
+      const title = page.rel === "index.md" ? "Overview" : page.title;
+      return `<a class="nav-link${active}" href="${href}">${escapeHtml(title)}</a>`;
     }).join("")}</section>`)
     .join("");
-}
-
-function navTitle(page) {
-  if (page.rel === "index.md") return "Overview";
-  return page.title;
 }
 
 function hrefToOutRel(targetOutRel, currentOutRel) {
@@ -576,19 +550,7 @@ function highlightCode(code, lang) {
   if (language === "ts" || language === "typescript" || language === "js" || language === "javascript" || language === "tsx" || language === "jsx") {
     return highlightJs(code);
   }
-  if (language === "yaml" || language === "yml") return highlightYaml(code);
   return escapeHtml(code);
-}
-
-function stashToken(idx) {
-  return String.fromCharCode(0xe000 + idx);
-}
-
-function restoreStashTokens(value, stash) {
-  return value.replace(new RegExp("[" + String.fromCharCode(0xe000) + "-" + String.fromCharCode(0xf8ff) + "]", "g"), (token) => {
-    const idx = token.charCodeAt(0) - 0xe000;
-    return stash[idx] ?? "";
-  });
 }
 
 function withStash(code, patterns) {
@@ -598,10 +560,10 @@ function withStash(code, patterns) {
     working = working.replace(re, (match) => {
       const idx = stash.length;
       stash.push(`<span class="${cls}">${escapeHtml(match)}</span>`);
-      return stashToken(idx);
+      return String.fromCharCode(0xe000 + idx);
     });
   }
-  return restoreStashTokens(escapeHtml(working), stash);
+  return escapeHtml(working).replace(/[\ue000-\uf8ff]/g, (token) => stash[token.charCodeAt(0) - 0xe000] ?? "");
 }
 
 function highlightShell(code) {
@@ -648,36 +610,6 @@ function highlightJs(code) {
     [/\b(const|let|var|function|return|if|else|for|while|switch|case|break|continue|class|extends|new|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|interface|type|enum|as|of|in|null|undefined|true|false|this|using)\b/g, "hl-k"],
     [/\b(\d+(?:\.\d+)?(?:_\d+)*)\b/g, "hl-n"],
   ]);
-}
-
-function highlightYaml(code) {
-  return code
-    .split("\n")
-    .map((line) => {
-      if (/^\s*#/.test(line)) return `<span class="hl-c">${escapeHtml(line)}</span>`;
-      const m = line.match(/^(\s*-?\s*)([A-Za-z0-9_.-]+)(\s*:)(.*)$/);
-      if (m) {
-        const [, lead, key, colon, rest] = m;
-        return `${escapeHtml(lead)}<span class="hl-k">${escapeHtml(key)}</span>${escapeHtml(colon)}${highlightYamlValue(rest)}`;
-      }
-      return escapeHtml(line);
-    })
-    .join("\n");
-}
-
-function highlightYamlValue(rest) {
-  if (!rest.trim()) return escapeHtml(rest);
-  const trimmed = rest.trim();
-  if (/^["'].*["']$/.test(trimmed)) {
-    return escapeHtml(rest.replace(trimmed, "")) + `<span class="hl-s">${escapeHtml(trimmed)}</span>`;
-  }
-  if (/^(true|false|null|~)$/i.test(trimmed)) {
-    return escapeHtml(rest.replace(trimmed, "")) + `<span class="hl-m">${escapeHtml(trimmed)}</span>`;
-  }
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
-    return escapeHtml(rest.replace(trimmed, "")) + `<span class="hl-n">${escapeHtml(trimmed)}</span>`;
-  }
-  return escapeHtml(rest);
 }
 
 function validateLinks(outputDir) {
