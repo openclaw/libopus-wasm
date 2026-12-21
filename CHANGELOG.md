@@ -2,8 +2,15 @@
 
 ## Unreleased
 
+## 0.5.2 - 2026-12-21
+
+**Highlights:** Empty packets and missing FEC packets now raise `RangeError` even under memory pressure. This release also removes broken TypeScript source links and includes security fixes for development tools.
+
 - Reject empty packets and missing FEC packets before allocating decoder scratch space so allocation failures cannot mask the expected `RangeError`.
 - Omit declaration maps that point to unpublished TypeScript sources. Both entry points still ship their type declarations.
+- Update Vite, Node.js and the native benchmark installer to address security advisories. The npm package still has no runtime dependencies.
+
+Thanks to @vincentkoc for the declaration map fix and @joshavant for the Vite and Node.js updates.
 
 ## 0.5.1 - 2026-12-05
 
