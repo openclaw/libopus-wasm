@@ -28,16 +28,16 @@ jobs:
       contents: write
       statuses: read
       id-token: write
-    uses: openclaw/release-workflows/.github/workflows/release-npm-package.yml@a3c83188f344414c993f6a5e4b43f16317ffc6f0
+    uses: openclaw/release-workflows/.github/workflows/release-npm-package.yml@99313604435007b1bf10d809cf997a12458001e5
     with:
       version: ${{ inputs.version || github.ref_name }}
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
       require-signed-tag: true
       strict-checks: true
       ci-check-events: '["push"]'
-      node-version: '24.22.1'
+      node-version: '24.24.0'
       package-manager: pnpm
-      package-manager-version: '11.27.1'
+      package-manager-version: '12.30.1'
       install-command: bash scripts/release-toolchain.sh && pnpm install --frozen-lockfile
       build-command: pnpm build && pnpm test && pnpm typecheck && pnpm docs:build
       smoke-command: node node_modules/libopus-wasm/scripts/release-smoke.mjs

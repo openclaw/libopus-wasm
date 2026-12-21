@@ -6,9 +6,9 @@ toolchain, pin a different libopus, or hack on the bindings.
 
 ## Prerequisites
 
-- [Emscripten](https://emscripten.org/) (`emcc`) on your `PATH`; CI uses version 6.0.10.
+- [Emscripten](https://emscripten.org/) (`emcc`) on your `PATH`; CI uses version 7.0.5.
 - [pnpm](https://pnpm.io/) — the repo's package manager.
-- Node.js 22.12 or newer for the test toolchain. The published library still supports Node.js 22 or newer.
+- Node.js 22.12+ on the 22.x line, 24.x or 26+ for Vitest. The published library supports Node.js 22 or newer.
 
 Verify the toolchain:
 
@@ -20,9 +20,15 @@ pnpm --version
 ## Build
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm build
 ```
+
+The native benchmark uses `@discordjs/opus`. Its installer still expects a
+writable stream from `tar.extract`. The pnpm patch for `@discordjs/node-pre-gyp`
+0.4.5 passes the archive as input to tar 8 and uses Node's file removal API
+in place of rimraf 3. Recheck both overrides when updating the installer.
+The published package has no runtime dependencies.
 
 `pnpm build` runs three steps:
 

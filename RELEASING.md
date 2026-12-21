@@ -8,7 +8,7 @@ entrypoints. The publisher consumes only verified tarball bytes, then checks npm
 integrity, signatures, and provenance before creating the GitHub Release with
 changelog notes, package plan, inventory, tarball, and `SHA256SUMS`.
 
-The `Release` workflow calls the shared OpenClaw archetype at `@v1`. It
+The `Release` workflow calls the shared OpenClaw archetype pinned to v1.13.1. It
 requires a protected `main`, matching version metadata, a dated changelog section,
 and successful independent **push** CI on the exact release commit. It verifies
 SSH-signed annotated tags against `.github/release-allowed-signers` and rejects
@@ -25,7 +25,7 @@ For a no-publish rehearsal, dispatch `release.yml` on current `main` with a vers
 that already has a dated changelog section and `dry_run=true` (the default):
 
 ```sh
-gh workflow run release.yml --ref main -f version=0.4.1 -f dry_run=true
+gh workflow run release.yml --ref main -f version=0.5.1 -F dry_run=true
 ```
 
 The rehearsal exercises current protected main, even when the version already has
