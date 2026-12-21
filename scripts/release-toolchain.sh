@@ -5,9 +5,9 @@ set -euo pipefail
 # Node's existing bin directory as well as the build shell.
 sdk="${RUNNER_TEMP:?}/libopus-emsdk"
 git clone https://github.com/emscripten-core/emsdk.git "$sdk"
-git -C "$sdk" checkout --detach 35ff8a6d150541276abbc6bae512ca90bcfbe220
-"$sdk/emsdk" install 6.0.10
-"$sdk/emsdk" activate 6.0.10
+git -C "$sdk" checkout --detach 5ae2b4675db7bf3f066f9b2c74f6e45837e2c0dd
+"$sdk/emsdk" install 7.0.5
+"$sdk/emsdk" activate 7.0.5
 bin_dir="$(dirname "$(command -v node)")"
 for tool in emcc em++ emar emranlib emconfigure emmake; do
   test ! -e "$bin_dir/$tool"

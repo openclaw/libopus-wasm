@@ -17,8 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         node:
-          - 22.23.4
-          - 24.22.1
+          - 22.24.0
+          - 24.24.0
           - 26.15.1
     steps:
       - uses: actions/checkout@v7
@@ -32,7 +32,7 @@ jobs:
 
       - uses: emscripten-core/setup-emsdk@v16
         with:
-          version: 6.0.10
+          version: 7.0.5
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -40,10 +40,10 @@ jobs:
       - run: pnpm test:integrations
       - run: pnpm size:check
       - name: Install Chromium
-        if: matrix.node == '24.22.1'
+        if: matrix.node == '24.24.0'
         run: pnpm exec playwright install --with-deps chromium
       - name: Test Worker and AudioWorklet integration
-        if: matrix.node == '24.22.1'
+        if: matrix.node == '24.24.0'
         run: pnpm exec playwright test
       - name: Test installed package
         run: |
@@ -54,5 +54,5 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/libopus-wasm.tgz"
           node node_modules/libopus-wasm/scripts/release-smoke.mjs
       - name: Test installed package in Chromium
-        if: matrix.node == '24.22.1'
+        if: matrix.node == '24.24.0'
         run: node scripts/browser-smoke.mjs "$RUNNER_TEMP/libopus-consumer"
