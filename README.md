@@ -5,20 +5,12 @@
 [![CI](https://github.com/openclaw/libopus-wasm/actions/workflows/ci.yml/badge.svg)](https://github.com/openclaw/libopus-wasm/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-libopus--wasm.dev-6d4aff)](https://libopus-wasm.dev)
 
-Small, modern WebAssembly bindings for [libopus](https://opus-codec.org/) raw
-packet encode/decode. One single-file ES module that runs unchanged in browsers
-and Node — no `locateFile` hook, no second `.wasm` request, no native build step.
+Encode Int16 or Float32 PCM into raw Opus packets and decode them in Node
+or a browser. The ES module embeds [libopus](https://opus-codec.org/) as
+WebAssembly. It needs no native build or separate `.wasm` download.
 
-The default path is realtime voice: 48 kHz, stereo, 20 ms frames, raw Opus
-packets, no Ogg/WebM container layer.
-
-- **Browser and Node** from one import. Bundles cleanly with Vite, webpack, esbuild.
-- **Int16 and Float32 PCM** — use whatever your pipeline already speaks.
-- **Loss-resilient** — in-band FEC and packet-loss concealment.
-- **Tunable** — bitrate, VBR/CBR, complexity, signal, bandwidth, DTX, plus a curated CTL passthrough.
-- **Async `@discordjs/opus`-style adapter** — familiar methods, no node-gyp.
-
-📖 **Full documentation: [libopus-wasm.dev](https://libopus-wasm.dev)**
+Defaults are 48 kHz stereo and 20 ms frames. For Ogg or WebM, demux the
+container before decoding. See the [Prism example](https://libopus-wasm.dev/discordjs.html#prism-pipelines).
 
 ## Install
 
@@ -26,7 +18,7 @@ packets, no Ogg/WebM container layer.
 npm install libopus-wasm
 ```
 
-ESM-only; Node 22+ or any current browser. No `@types` install needed.
+The package ships ESM and TypeScript declarations. Use Node 22+ or a modern browser.
 
 ## Quick start
 
@@ -45,8 +37,8 @@ encoder.free();
 decoder.free();
 ```
 
-Both factories share one lazily-loaded WASM module; the first call pays the load
-cost and the rest are cheap.
+Both factories share one lazily loaded WASM module. Keep the handles for
+the stream's lifetime and call `free()` when finished.
 
 ## Examples
 
@@ -70,13 +62,14 @@ const frames = decoder.decodeFrames(packets);                   // Int16Array[]
 ### Packet loss: FEC + concealment
 
 ```ts
-// Encoder: enable in-band FEC and declare the expected loss rate.
 const encoder = await createEncoder({ fec: true, packetLossPercent: 15 });
 
-// Decoder: a packet is lost. If the next packet is in hand, recover from its
-// FEC data; otherwise synthesize a concealment frame.
-const recovered = decoder.decode(nextPacket, { decodeFec: true, frameSize: 960 });
-const concealed = decoder.decodePacketLoss(960); // == decode(null, { frameSize: 960 })
+const recovered = nextPacket
+  ? decoder.decode(nextPacket, { decodeFec: true, frameSize: 960 })
+  : decoder.decodePacketLoss(960);
+if (nextPacket) {
+  const current = decoder.decode(nextPacket);
+}
 ```
 
 See [Packet loss](https://libopus-wasm.dev/packet-loss.html) for the full receive loop.
@@ -84,6 +77,8 @@ See [Packet loss](https://libopus-wasm.dev/packet-loss.html) for the full receiv
 ### Tuning the encoder
 
 ```ts
+import { Application, Bandwidth, Signal, createEncoder } from "libopus-wasm";
+
 const encoder = await createEncoder({
   application: Application.Audio,
   bitrate: 96000,        // or "auto" / "max"
@@ -117,6 +112,7 @@ loads asynchronously:
 import { OpusEncoder } from "libopus-wasm/discordjs";
 
 const opus = await OpusEncoder.create(48000, 2);
+const pcmBuffer = Buffer.alloc(960 * 2 * 2);
 const packet = opus.encode(pcmBuffer);
 const decoded = opus.decode(packet);
 opus.setBitrate(64000);
@@ -167,6 +163,7 @@ Full reference with every option and constant lives at
 | `setFec` `setPacketLossPercent` | Loss-resilience controls. |
 | `getLookahead` `getInDtx` | Encoder state. |
 | `encoderCtl(request, value)` | Curated integer-setter [CTL passthrough](https://libopus-wasm.dev/ctl.html). |
+| `reset()` | Clear stream history and keep encoder settings. |
 | `free()` / `[Symbol.dispose]()` | Release WASM memory. |
 
 Read-only: `application`, `channels`, `frameSize`, `sampleRate`.
@@ -181,6 +178,7 @@ Read-only: `application`, `channels`, `frameSize`, `sampleRate`.
 | `decodePacketLoss(frameSize?)` | Synthesize one concealment frame. |
 | `decodePacketLossFloat(frameSize?)` | Float32 variant. |
 | `decoderCtl(request, value)` | Integer-setter CTL passthrough. |
+| `reset()` | Clear stream history for a new stream. |
 | `free()` / `[Symbol.dispose]()` | Release WASM memory. |
 
 Read-only: `channels`, `maxFrameSize`, `sampleRate`.
@@ -215,9 +213,9 @@ The npm package ships compiled output, so using it needs no toolchain. Building
 from source requires Emscripten (`emcc`) on `PATH`:
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm build
-pnpm test
+pnpm exec vitest run
 ```
 
 `pnpm build` downloads `libopus 1.6.1` from Xiph.Org, verifies the pinned
@@ -226,23 +224,14 @@ SHA-256, compiles it with Emscripten, and emits a single-file ES module under
 
 ## Benchmark
 
-Native comparison requires `@discordjs/opus` to build on the host:
+Compare against the native `@discordjs/opus` addon on your machine.
 
 ```bash
 pnpm benchmark
 ```
 
-Apple Silicon, Node 26, 20k iterations, 48 kHz stereo, 20 ms frames:
-
-```text
-wasm encode:   15,304 ops/sec
-native encode: 15,741 ops/sec
-wasm decode:   38,416 ops/sec
-native decode: 41,280 ops/sec
-```
-
-A regression check, not a portable score. CI also exposes a manual `Benchmark`
-workflow. More in [Benchmark](https://libopus-wasm.dev/benchmark.html).
+See [Benchmark](https://libopus-wasm.dev/benchmark.html) for sample results,
+the manual CI workflow and allocation profiling.
 
 ## Documentation & license
 

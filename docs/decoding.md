@@ -36,11 +36,11 @@ so do not assume it equals your encoder's frame size.
 ## Float32 PCM
 
 ```ts
-const frame = decoder.decodeFloat(packet); // Float32Array in [-1, 1]
+const frame = decoder.decodeFloat(packet); // interleaved Float32Array
 ```
 
-Useful when the output goes straight into Web Audio, which expects float
-samples.
+Use this path for Web Audio. Peaks can exceed the nominal range of
+`[-1, 1]`.
 
 ## Output capacity
 
@@ -93,9 +93,9 @@ try {
 }
 ```
 
-Passing an **empty** `Uint8Array` is a different mistake and throws a
-`RangeError` — use `null` (or `decodePacketLoss`) to signal a lost packet, not a
-zero-length buffer.
+Both decode methods reject empty buffers and `null` with `decodeFec: true`
+before allocating scratch space. For a lost packet, use `decode(null)` or
+`decodePacketLoss()`.
 
 ## Switching streams
 

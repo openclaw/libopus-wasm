@@ -1,7 +1,6 @@
 # Benchmark
 
-A WASM codec is only useful if it keeps up with realtime. The repo ships a
-benchmark that pits `libopus-wasm` against the native
+Compare `libopus-wasm` with the native
 [`@discordjs/opus`](https://github.com/discordjs/opus) addon on the same frames.
 
 ## Run it
@@ -10,10 +9,10 @@ benchmark that pits `libopus-wasm` against the native
 pnpm benchmark
 ```
 
-This builds the library and then runs `scripts/benchmark-native.mjs`. The native
-comparison requires `@discordjs/opus` to build on the host (a dev dependency),
-so a working node-gyp toolchain is needed for the benchmark — though never for
-using `libopus-wasm` itself.
+This builds the library and runs `scripts/benchmark-native.mjs`. The development
+dependency `@discordjs/opus` downloads a prebuilt binary where available and
+falls back to node-gyp on other hosts. Set `LIBOPUS_WASM_BENCH_WARMUP` and
+`LIBOPUS_WASM_BENCH_ITERATIONS` to change the defaults of 1,000 and 20,000.
 
 ## Sample result
 
@@ -26,13 +25,8 @@ wasm decode:   38,416 ops/sec
 native decode: 41,280 ops/sec
 ```
 
-Encode runs within a few percent of native; decode is close behind. For 20 ms
-frames that is far above the ~50 frames/sec a single realtime stream needs, with
-ample headroom for many concurrent streams.
-
-> These numbers are a regression check, not a portable score. Absolute
-> throughput depends on CPU, Node version, and Emscripten flags, so compare runs
-> on the same machine rather than against the figures above.
+Throughput depends on CPU, Node version and Emscripten flags. Compare runs on
+the same machine.
 
 ## In CI
 

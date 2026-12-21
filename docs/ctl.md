@@ -3,7 +3,7 @@
 libopus is configured through `opus_encoder_ctl` / `opus_decoder_ctl` — a
 varargs interface keyed by integer request codes. `libopus-wasm` exposes this as
 `encoderCtl(request, value)` and `decoderCtl(request, value)`, with the request
-codes published as the `EncoderCtl` and `DecoderCtl` enums.
+codes published in the `EncoderCtl` and `DecoderCtl` objects.
 
 Most tuning has a [named setter](encoder-tuning.md); reach for CTLs when you need
 a request that has no dedicated helper.

@@ -1,5 +1,4 @@
-export function css() {
-  return `
+export const css = `
 :root{
   --ink:#0d0f16;
   --text:#21252e;
@@ -208,10 +207,8 @@ body:not(.home) .doc>h1:first-child{display:none}
   .home-install{flex-wrap:wrap}
 }
 `;
-}
 
-export function js() {
-  return `
+export const js = `
 const themeRoot=document.documentElement;
 function applyTheme(mode){themeRoot.dataset.theme=mode;document.querySelectorAll('[data-theme-toggle]').forEach(b=>b.setAttribute('aria-pressed',mode==='dark'?'true':'false'))}
 function storedTheme(){try{return localStorage.getItem('theme')}catch(e){return null}}
@@ -269,25 +266,18 @@ document.querySelectorAll('.home-install').forEach(el=>attachCopy(el,()=>el.quer
 const tocLinks=document.querySelectorAll('.toc a');
 if(tocLinks.length){const map=new Map();tocLinks.forEach(a=>{const id=a.getAttribute('href').slice(1);const el=document.getElementById(id);if(el)map.set(el,a)});const setActive=l=>{tocLinks.forEach(x=>x.classList.remove('active'));l.classList.add('active')};const obs=new IntersectionObserver(entries=>{const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);if(visible.length){const link=map.get(visible[0].target);if(link)setActive(link)}},{rootMargin:'-15% 0px -65% 0px',threshold:0});map.forEach((_,el)=>obs.observe(el))}
 `;
-}
 
-export function preThemeScript() {
-  return `(function(){var s;try{s=localStorage.getItem('theme')}catch(e){}var d=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.dataset.theme=s||(d?'dark':'light')})();`;
-}
+export const preThemeScript = `(function(){var s;try{s=localStorage.getItem('theme')}catch(e){}var d=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.dataset.theme=s||(d?'dark':'light')})();`;
 
-export function themeToggleHtml() {
-  return `<button class="theme-toggle" type="button" aria-label="Toggle dark mode" aria-pressed="false" data-theme-toggle>
+export const themeToggleHtml = `<button class="theme-toggle" type="button" aria-label="Toggle dark mode" aria-pressed="false" data-theme-toggle>
     <svg class="theme-icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M14.6 12.1A6.5 6.5 0 0 1 7.4 2.7a6.5 6.5 0 1 0 7.2 9.4z" fill="currentColor"/></svg>
     <svg class="theme-icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.4" fill="currentColor"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="10" y1="2" x2="10" y2="4"/><line x1="10" y1="16" x2="10" y2="18"/><line x1="2" y1="10" x2="4" y2="10"/><line x1="16" y1="10" x2="18" y2="10"/><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"/><line x1="14.4" y1="14.4" x2="15.8" y2="15.8"/><line x1="4.2" y1="15.8" x2="5.6" y2="14.4"/><line x1="14.4" y1="5.6" x2="15.8" y2="4.2"/></g></svg>
   </button>`;
-}
 
-export function faviconSvg() {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="libopus-wasm">
+export const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="libopus-wasm">
 <rect width="64" height="64" rx="14" fill="#0d0f16"/>
 <rect x="13" y="34" width="7" height="16" rx="3.5" fill="#6d4aff"/>
 <rect x="23" y="17" width="7" height="33" rx="3.5" fill="#4f7bff"/>
 <rect x="33" y="26" width="7" height="24" rx="3.5" fill="#19b6e8"/>
 <rect x="43" y="22" width="7" height="28" rx="3.5" fill="#28d6a8"/>
 </svg>`;
-}

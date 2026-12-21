@@ -6,7 +6,7 @@ across calls and never adds container framing — one `encode` in, one packet ou
 ## Create an encoder
 
 ```ts
-import { createEncoder, Application, Signal } from "libopus-wasm";
+import { createEncoder, Application } from "libopus-wasm";
 
 const encoder = await createEncoder({
   sampleRate: 48000, // 8000 | 12000 | 16000 | 24000 | 48000
@@ -45,7 +45,7 @@ const frame = new Float32Array(encoder.frameSize * encoder.channels); // [-1, 1]
 const packet = encoder.encodeFloat(frame);
 ```
 
-Values are expected in `[-1, 1]`; libopus clips anything outside that range.
+Use samples in `[-1, 1]`. The wrapper passes them to libopus without clipping.
 
 ## Frame sizes
 

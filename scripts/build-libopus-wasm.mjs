@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(import.meta.dirname, "..");
 const opusVersion = "1.6.1";
 const opusTarball = `opus-${opusVersion}.tar.gz`;
 const opusUrl = `https://downloads.xiph.org/releases/opus/${opusTarball}`;
@@ -19,11 +18,20 @@ const outputPath = path.join(generatedDir, "libopus.generated.mjs");
 await fs.mkdir(cacheDir, { recursive: true });
 await fs.mkdir(generatedDir, { recursive: true });
 
-if (!(await exists(path.join(sourceDir, "configure")))) {
+if (!existsSync(path.join(sourceDir, "configure"))) {
   const tarballPath = path.join(cacheDir, opusTarball);
-  await downloadFile(opusUrl, tarballPath);
-  await verifySha256(tarballPath, opusSha256);
-  await run("tar", ["-xzf", tarballPath, "-C", cacheDir], { cwd: repoRoot });
+  if (!existsSync(tarballPath)) {
+    const response = await fetch(opusUrl);
+    if (!response.ok || !response.body) {
+      throw new Error(`failed to download ${opusUrl}: ${response.status} ${response.statusText}`);
+    }
+    await fs.writeFile(tarballPath, new Uint8Array(await response.arrayBuffer()));
+  }
+  const actual = createHash("sha256").update(await fs.readFile(tarballPath)).digest("hex");
+  if (actual !== opusSha256) {
+    throw new Error(`sha256 mismatch for ${opusTarball}: ${actual}`);
+  }
+  await run("tar", ["-xzf", tarballPath, "-C", cacheDir], repoRoot);
 }
 
 await fs.rm(buildDir, { recursive: true, force: true });
@@ -39,11 +47,10 @@ await run(
     "--enable-static",
     "--host=wasm32-unknown-emscripten",
   ],
-  { cwd: buildDir },
+  buildDir,
 );
-await run("emmake", ["make", "-j", String(Math.max(1, Math.min(8, cpuCount())))], {
-  cwd: buildDir,
-});
+const jobs = Math.max(1, Math.min(8, Number(process.env.LIBOPUS_WASM_BUILD_JOBS) || 4));
+await run("emmake", ["make", "-j", String(jobs)], buildDir);
 
 const exportedFunctions = [
   "_free",
@@ -104,48 +111,14 @@ await run(
     "-s",
     "SINGLE_FILE=1",
   ],
-  { cwd: repoRoot },
+  repoRoot,
 );
 
 console.log(`built ${path.relative(repoRoot, outputPath)} from libopus ${opusVersion}`);
 
-async function exists(filePath) {
-  try {
-    await fs.access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function downloadFile(url, destination) {
-  if (await exists(destination)) {
-    return;
-  }
-  const response = await fetch(url);
-  if (!response.ok || !response.body) {
-    throw new Error(`failed to download ${url}: ${response.status} ${response.statusText}`);
-  }
-  const data = new Uint8Array(await response.arrayBuffer());
-  await fs.writeFile(destination, data);
-}
-
-async function verifySha256(filePath, expected) {
-  const hash = createHash("sha256");
-  hash.update(await fs.readFile(filePath));
-  const actual = hash.digest("hex");
-  if (actual !== expected) {
-    throw new Error(`sha256 mismatch for ${path.basename(filePath)}: ${actual}`);
-  }
-}
-
-function cpuCount() {
-  return Number(process.env.LIBOPUS_WASM_BUILD_JOBS) || 4;
-}
-
-async function run(command, args, options) {
-  await new Promise((resolve, reject) => {
-    const child = spawn(command, args, { ...options, stdio: "inherit" });
+function run(command, args, cwd) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd, stdio: "inherit" });
     child.on("error", reject);
     child.on("exit", (code, signal) => {
       if (code === 0) {

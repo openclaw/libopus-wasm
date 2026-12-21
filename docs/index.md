@@ -1,14 +1,12 @@
 ---
 title: Overview
 permalink: /
-description: "Small, modern WebAssembly bindings for libopus raw-packet encode and decode — Discord/WebRTC-ready 48 kHz stereo defaults, Int16 and Float32 PCM, in-band FEC, packet-loss concealment, and a drop-in @discordjs/opus adapter, in browsers and Node."
 ---
 
 ## Try it
 
-`libopus-wasm` wraps [libopus](https://opus-codec.org/) 1.6.1 in a small,
-single-file WebAssembly module. The default path is realtime voice: 48 kHz,
-stereo, 20 ms frames, raw Opus packets — no Ogg or WebM container in the way.
+The default encoder takes 20 ms frames of 48 kHz stereo PCM. Each call
+returns a raw Opus packet. Demux Ogg or WebM before decoding.
 
 ```ts
 import { createEncoder, createDecoder } from "libopus-wasm";
@@ -24,22 +22,11 @@ encoder.free();
 decoder.free();
 ```
 
-The same module runs unchanged in browsers and Node. There is no `locateFile`
-hook, no second `.wasm` request, and no native build step at install time.
-
 ## What it does
 
-- **Raw Opus packets.** Encode/decode single frames and batches. You own the
-  framing, so it drops straight into WebRTC, Discord, or a custom transport.
-- **Browser and Node from one entry.** A single-file ES module with the WASM
-  inlined. Bundles cleanly with Vite, webpack, esbuild, and friends.
-- **Int16 and Float32 PCM.** Use whichever your audio pipeline already speaks.
-- **Loss resilience.** In-band FEC plus packet-loss concealment for the frames
-  that never arrive.
-- **Tunable.** Bitrate, VBR/CBR, complexity, signal type, bandwidth, DTX, and a
-  curated CTL passthrough for everything else.
-- **Drop-in for `@discordjs/opus`.** A compatibility adapter keeps the same
-  method shape, minus the native toolchain.
+Use Int16 or Float32 PCM, one frame at a time or in batches. Set bitrate,
+complexity and bandwidth on the encoder. For lossy networks, enable in-band
+forward error correction or let the decoder conceal missing packets.
 
 ## Pick your path
 
@@ -55,8 +42,8 @@ hook, no second `.wasm` request, and no native build step at install time.
   duration, frames, and bandwidth after validating it with a temporary decoder.
 - **Tuning quality and bitrate.** [Encoder tuning](encoder-tuning.md) and the
   [CTL reference](ctl.md).
-- **Coming from Discord.** [discord.js compatibility](discordjs.md) is a near
-  drop-in for `@discordjs/opus`.
+- **Coming from Discord.** [discord.js compatibility](discordjs.md) shows
+  how to await the Node adapter before using it.
 - **Shipping to the web.** [Browser usage](browser.md) covers bundlers and Web
   Audio capture.
 - **Looking up a method.** The [API reference](api-reference.md) lists every
