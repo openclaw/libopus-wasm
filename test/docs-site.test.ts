@@ -162,3 +162,10 @@ describe("docs site headings", () => {
     );
   });
 });
+
+it("keeps underscores and query strings in link destinations literal", () => {
+  const url = "https://example.com/THIRD_PARTY_NOTICES.md?a=1&b=2";
+  const page = buildPage(`# API reference\n\n[**Notices**](${url}) and <${url}>\n`);
+  expect(page.match(/href="https:\/\/example.com\/THIRD_PARTY_NOTICES.md\?a=1&amp;b=2"/g)).toHaveLength(2);
+  expect(page).toContain("<strong>Notices</strong></a>");
+});

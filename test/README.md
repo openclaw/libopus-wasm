@@ -33,6 +33,7 @@ tone. They do not access a microphone or verify physical audio playback.
 [CI](../.github/workflows/ci.yml) installs the packed tarball into an isolated
 consumer and exercises both public entry points on Node 22, 24 and 26. The
 Node 24 job also runs `node scripts/browser-smoke.mjs <consumer-directory>`.
+Pass one non-blank directory path. Use `--help` for usage without copying fixtures.
 It bundles the installed package with Vite and checks Int16 and Float32
 roundtrips, packet metadata and initialization without external WASM requests
 or cross-origin isolation.

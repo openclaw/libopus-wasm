@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep documentation links with underscores intact and wrap reference tables on narrow screens.
+- Reject blank browser smoke test directories and show help without copying fixtures.
+
 ## 0.5.2 - 2026-12-21
 
 **Highlights:** Empty packets and missing FEC packets now raise `RangeError` even under memory pressure. This release also removes broken TypeScript source links and includes security fixes for development tools.
