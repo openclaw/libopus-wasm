@@ -311,23 +311,29 @@ function markdownToHtml(markdown, currentRel, context) {
 
 function inline(text, currentRel) {
   const stash = [];
-  const source = text.replace(/`([^`]+)`/g, (_, code) => {
-    stash.push({ html: `<code>${escapeHtml(code)}</code>`, text: code });
-    return `${String.fromCharCode(0)}${stash.length - 1}${String.fromCharCode(0)}`;
-  });
+  function protect(html, text = "") {
+    stash.push({ html, text });
+    return `\u0000${stash.length - 1}\u0000`;
+  }
+  const source = text
+    .replace(/`([^`]+)`/g, (_, code) => protect(`<code>${escapeHtml(code)}</code>`, code))
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
+      const url = escapeHtml(rewriteHref(href, currentRel));
+      return protect(`<a href="${url}">`) + label + protect("</a>");
+    })
+    .replace(/<(https?:\/\/[^\s<>]+)>/g, (_, href) => {
+      const url = escapeHtml(href);
+      return protect(`<a href="${url}">${url}</a>`, href);
+    });
   let html = escapeHtml(source)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>")
-    .replace(/(^|[^_])_([^_\s][^_]*?)_(?!_)/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => `<a href="${escapeHtml(rewriteHref(href, currentRel))}">${label}</a>`)
-    .replace(/&lt;(https?:\/\/[^\s<>]+)&gt;/g, '<a href="$1">$1</a>');
+    .replace(/(^|[^_])_([^_\s][^_]*?)_(?!_)/g, "$1<em>$2</em>");
   html = html.replace(/\\\|/g, "|").replace(/&lt;br&gt;/g, "<br>");
   const label = source
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1$2")
     .replace(/(^|[^_])_([^_\s][^_]*?)_(?!_)/g, "$1$2")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/<(https?:\/\/[^\s<>]+)>/g, "$1")
     .replace(/\\\|/g, "|")
     .replace(/<br>/g, "");
   const restore = (value, key) =>

@@ -4,8 +4,16 @@ import { resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import { build, preview } from "vite";
 
-assert.ok(process.argv[2], "pass the isolated, installed package consumer directory");
-const root = resolve(process.argv[2]);
+const args = process.argv.slice(2);
+if (args.includes("--help") || args.includes("-h")) {
+  console.log("Usage: node scripts/browser-smoke.mjs <consumer-directory>");
+  process.exit(0);
+}
+if (args.length !== 1 || !args[0].trim()) {
+  console.error("Pass one non-blank, isolated consumer directory with the installed package.");
+  process.exit(1);
+}
+const root = resolve(args[0]);
 await cp(new URL("../test/browser/installed-package/", import.meta.url), root, { recursive: true });
 const config = { root, configFile: false, logLevel: "warn" };
 await build(config);
