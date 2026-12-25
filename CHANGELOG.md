@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Schedule weekly dependency updates with the existing two-day npm cooldown and a seven-day cooldown for GitHub Actions.
 - Keep documentation links with underscores intact and wrap reference tables on narrow screens.
 - Reject blank browser smoke test directories and show help without copying fixtures.
 
