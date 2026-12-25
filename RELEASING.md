@@ -8,7 +8,7 @@ entrypoints. The publisher consumes only verified tarball bytes, then checks npm
 integrity, signatures, and provenance before creating the GitHub Release with
 changelog notes, package plan, inventory, tarball, and `SHA256SUMS`.
 
-The `Release` workflow calls the shared OpenClaw archetype pinned to v1.13.1. It
+The `Release` workflow calls the [pinned shared OpenClaw archetype](https://github.com/openclaw/release-workflows/blob/647e723d6e55a329614665b2d0ace005aace7ad1/.github/workflows/release-npm-package.yml). It
 requires a protected `main`, matching version metadata, a dated changelog section,
 and successful independent **push** CI on the exact release commit. It verifies
 SSH-signed annotated tags against `.github/release-allowed-signers` and rejects
