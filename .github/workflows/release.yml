@@ -28,7 +28,7 @@ jobs:
       contents: write
       statuses: read
       id-token: write
-    uses: openclaw/release-workflows/.github/workflows/release-npm-package.yml@647e723d6e55a329614665b2d0ace005aace7ad1
+    uses: openclaw/release-workflows/.github/workflows/release-npm-package.yml@db679f9073d613fe3674832682a2a4982ebdabe5
     with:
       version: ${{ inputs.version || github.ref_name }}
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
